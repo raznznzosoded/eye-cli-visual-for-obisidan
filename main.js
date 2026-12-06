@@ -11,7 +11,7 @@ var require_eye = __commonJS({
       crimson: { iris: "#d52a42", accent: "#51d9c6", sclera: "#f2d5ce", background: "#0b0307" },
       dusk: { iris: "#9a8da8", accent: "#7e96b0", sclera: "#ded7d4", background: "#090a10" }
     };
-    var defaults = { preset: "blue", ...presets.blue, mode: "auto", speed: "slow", density: 120, blink: true };
+    var defaults = { preset: "blue", ...presets.blue, mode: "auto", speed: "slow", density: 150, fieldDensity: 58, fiberDensity: 70, glow: 35, blink: true };
     var clamp = (n, a, b) => Math.max(a, Math.min(b, n));
     function normalize2(raw = {}) {
       if (!raw || typeof raw !== "object") raw = {};
@@ -21,6 +21,7 @@ var require_eye = __commonJS({
       if (["auto", "pointer"].includes(raw.mode)) result.mode = raw.mode;
       if (["slow", "medium"].includes(raw.speed)) result.speed = raw.speed;
       if (typeof raw.density === "number" && Number.isFinite(raw.density)) result.density = clamp(Math.round(raw.density), 70, 160);
+      for (const k of ["fieldDensity", "fiberDensity", "glow"]) if (typeof raw[k] === "number" && Number.isFinite(raw[k])) result[k] = clamp(Math.round(raw[k]), 0, 100);
       if (typeof raw.blink === "boolean") result.blink = raw.blink;
       return result;
     }
@@ -37,11 +38,15 @@ var require_eye = __commonJS({
     }
     function sample(x, y, pose, s) {
       const arch = Math.sqrt(Math.max(0, 1 - (x / 0.96) ** 2));
-      const center = -0.025 + 0.035 * x;
-      const upper = center - 0.38 * arch * (1 - pose.blink);
-      const lower = center + 0.32 * arch * (1 - pose.blink);
-      if (Math.abs(x) >= 0.96 || y < upper || y > lower) return { region: "outside", light: 0 };
-      const ix = pose.x * 0.22, iy = pose.y * 0.1 - 0.015;
+      const center = -0.025 + 0.08 * x + 0.025 * Math.sin(x * 4);
+      const upper = center - (0.39 + 0.045 * x) * arch * (1 - pose.blink);
+      const lower = center + (0.33 - 0.025 * x) * arch * (1 - pose.blink);
+      if (Math.abs(x) >= 0.96 || y < upper || y > lower) {
+        const distance = y < upper ? upper - y : y - lower;
+        if (Math.abs(x) < 0.94 && distance < 0.065 && distance > 8e-3) return { region: "lid", light: clamp((1 - distance / 0.065) * arch, 0, 1) };
+        return { region: "outside", light: 0 };
+      }
+      const ix = pose.x * 0.22 + 0.035, iy = pose.y * 0.1 - 0.015;
       const dx = x - ix, dy = y - iy;
       const r = Math.hypot(dx, dy);
       const angle = Math.atan2(dy, dx);
@@ -49,29 +54,53 @@ var require_eye = __commonJS({
         const glint = Math.exp(-((dx + 0.048) ** 2 + (dy + 0.058) ** 2) / 12e-4);
         return { region: "pupil", light: glint };
       }
-      if (r < 0.39) {
-        const fibers = 0.5 + 0.5 * Math.sin(angle * 43 + Math.sin(angle * 17) * 2.1 + r * 25);
-        const fine = 0.5 + 0.5 * Math.sin(angle * 91 - r * 45);
+      if (r < 0.46 + 0.012 * Math.sin(angle * 5) + 8e-3 * Math.sin(angle * 11)) {
+        const fibers = 0.5 + 0.5 * Math.sin(angle * 43 + Math.sin(angle * 17) * 2.1 + r * 2);
+        const fine = 0.5 + 0.5 * Math.sin(angle * 91 + r * 4);
         const ring = Math.sin(r * 46 + angle * 3);
-        return { region: "iris", light: clamp(0.24 + fibers * 0.35 + fine * 0.15 + ring * 0.09, 0, 1), accent: fibers < 0.32 };
+        const rim = Math.exp(-(((r - 0.45) / 0.024) ** 2));
+        const collar = Math.exp(-(((r - 0.185) / 0.032) ** 2));
+        const illumination = 0.22 * Math.sin(angle) + 0.12 * Math.cos(angle + 1.1);
+        const glint = Math.exp(-((dx + 0.105) ** 2 + (dy + 0.115) ** 2) / 11e-4);
+        return { region: "iris", light: clamp(0.24 + fibers * 0.45 + fine * 0.22 + ring * 0.1 + illumination - rim * 0.45 - collar * 0.16 + glint * 0.65, 0, 1), accent: fibers < 0.25, glint };
       }
-      return { region: "sclera", light: clamp(0.75 - 0.45 * Math.abs(x) - 0.3 * Math.abs(y) + 0.12 * Math.sin(x * 34 + y * 22), 0.2, 1) };
+      const edge = Math.min(y - upper, lower - y);
+      const shadow = 0.4 * Math.exp(-edge / 0.045);
+      return { region: "sclera", light: clamp(0.94 - 0.28 * Math.abs(x) - 0.27 * Math.abs(y) - shadow + 0.05 * Math.sin(x * 34 + y * 22), 0.12, 1) };
     }
-    module2.exports = { presets, defaults, normalize: normalize2, gazeTarget, blinkAt, sample, hash, clamp };
+    function fieldPoint(x, y, wave, t) {
+      if (!wave) return { x, y };
+      const r = Math.hypot(x, y) + 0.01;
+      const d = clamp(wave, -1, 1) * 0.075 * Math.sin(r * 8 - t * 5) * Math.exp(-r * 0.7);
+      return { x: x + x / r * d, y: y + y / r * d };
+    }
+    function chooseGlyph(tone, angle, noise) {
+      if (tone < 0.16) return ".";
+      if (tone < 0.28) return Math.abs(Math.cos(angle)) > 0.55 ? "-" : "_";
+      if (tone < 0.4) return noise > 0.5 ? ":" : ".";
+      if (tone < 0.52) return noise > 0.55 ? "+" : ":";
+      if (tone < 0.68) return noise > 0.55 ? "x" : "+";
+      if (tone < 0.82) return noise > 0.55 ? "X" : "x";
+      return noise > 0.7 ? "*" : noise > 0.35 ? "#" : "%";
+    }
+    module2.exports = { presets, defaults, normalize: normalize2, gazeTarget, blinkAt, sample, hash, clamp, fieldPoint, chooseGlyph };
   }
 });
 
 // src/view.js
 var require_view = __commonJS({
   "src/view.js"(exports2, module2) {
-    var { presets, normalize: normalize2, sample, hash, gazeTarget, blinkAt } = require_eye();
-    var glyphs = ".:;irsXA253hMH#@";
+    var { presets, normalize: normalize2, sample, hash, gazeTarget, blinkAt, fieldPoint, chooseGlyph } = require_eye();
     function rgb(hex) {
       return [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
     }
     function color(hex, light, alpha = 1) {
       const c = rgb(hex).map((v) => Math.round(v * Math.max(0, Math.min(1, light))));
       return `rgba(${c.join(",")},${alpha})`;
+    }
+    function irisColor(base, highlight, light) {
+      const a = rgb(base), b = rgb(highlight), mix = Math.max(0, light - 0.42) * 0.8;
+      return `rgb(${a.map((v, i) => Math.round(v * (0.45 + light * 0.55) * (1 - mix) + b[i] * mix)).join(",")})`;
     }
     var EyeDisplay2 = class {
       constructor(root, settings, onChange) {
@@ -83,7 +112,7 @@ var require_view = __commonJS({
         this.last = 0;
         this.nextLook = 0;
         this.nextBlink = 3;
-        this.blinkStart = -1;
+        this.blinkStart = null;
         this.visible = true;
         this.running = false;
         this.lastPointer = 0;
@@ -190,6 +219,21 @@ var require_view = __commonJS({
         };
         density.appendChild(range);
         this.panel.appendChild(density);
+        for (const [key, title] of [["fieldDensity", "\u041F\u043B\u043E\u0442\u043D\u043E\u0441\u0442\u044C \u043E\u043A\u0440\u0443\u0436\u0435\u043D\u0438\u044F"], ["fiberDensity", "\u041F\u043B\u043E\u0442\u043D\u043E\u0441\u0442\u044C \u0432\u043E\u043B\u043E\u043A\u043E\u043D"], ["glow", "\u0421\u0432\u0435\u0447\u0435\u043D\u0438\u0435"]]) {
+          const label = this.doc.createElement("label");
+          label.textContent = title;
+          const input = this.doc.createElement("input");
+          input.type = "range";
+          input.min = "0";
+          input.max = "100";
+          input.value = this.settings[key];
+          input.oninput = () => {
+            this.settings[key] = +input.value;
+            this.changed();
+          };
+          label.appendChild(input);
+          this.panel.appendChild(label);
+        }
         const blink = this.doc.createElement("label");
         blink.textContent = "\u041C\u043E\u0440\u0433\u0430\u043D\u0438\u0435";
         const check = this.doc.createElement("input");
@@ -257,7 +301,7 @@ var require_view = __commonJS({
           this.blinkStart = t;
           this.nextBlink = t + 3 + Math.random() * 5;
         }
-        this.pose.blink = this.settings.blink ? blinkAt(t - this.blinkStart) : 0;
+        this.pose.blink = this.settings.blink && this.blinkStart !== null ? blinkAt(t - this.blinkStart) : 0;
         this.draw();
         this.raf = this.win.requestAnimationFrame((t2) => this.tick(t2));
       }
@@ -266,35 +310,57 @@ var require_view = __commonJS({
         const ctx = this.ctx, w = this.width, h = this.height, s = this.settings;
         ctx.fillStyle = s.background;
         ctx.fillRect(0, 0, w, h);
-        const cols = s.density, cw = w / cols, font = Math.max(4, cw * 1.72), rows = Math.min(Math.ceil(h / (font * 0.98)), Math.floor(24e3 / cols)), ch = h / rows;
+        const cols = s.density, cw = w / cols, font = Math.max(4, cw * 1.52), rows = Math.max(1, Math.min(Math.ceil(h / (font * 0.9)), Math.floor(24e3 / cols))), ch = h / rows;
         ctx.font = `bold ${font}px monospace`;
         ctx.textBaseline = "middle";
-        const scale = Math.min(w * 0.49, h * 0.88);
-        const t = this.time || 0;
+        const scale = Math.min(w * 0.49, h * 0.88), t = this.time || 0, age = t - this.blinkStart;
+        const wave = s.blink && this.blinkStart !== null && age >= 0 && age < 1.6 ? Math.exp(-age * 2) * Math.sin(age * 10) : 0;
+        if (s.glow) {
+          const g = ctx.createRadialGradient(w * 0.49, h * 0.47, 0, w * 0.49, h * 0.47, scale * 1.35);
+          g.addColorStop(0, color(s.iris, 0.5, s.glow / 220));
+          g.addColorStop(0.55, color(s.accent, 0.35, s.glow / 350));
+          g.addColorStop(1, color(s.background, 0, 0));
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, w, h);
+        }
         for (let row = 0; row < rows; row++) {
           const py = (row + 0.5) * ch;
           for (let col = 0; col < cols; col++) {
-            const px = (col + 0.5) * cw, x = (px - w / 2) / scale, y = (py - h / 2) / scale;
+            const px = (col + 0.5) * cw, baseX = (px - w / 2) / scale, baseY = (py - h / 2) / scale;
+            const p = fieldPoint(baseX, baseY, wave, t), x = p.x, y = p.y;
             const n = hash(col, row), a = sample(x, y, this.pose, s);
             let shade, light, char;
             if (a.region === "outside") {
-              const cloud = Math.sin(x * 8 + y * 11 + t * 0.15) + Math.sin(x * 17 - y * 8) + Math.sin(y * 27 + x * 4);
-              const spark = n > 0.965 || cloud > 1.8 && n > 0.55;
-              if (!spark) continue;
-              shade = n > 0.86 ? s.accent : s.iris;
-              light = 0.15 + Math.max(0, cloud) * 0.12 + n * 0.14;
-              char = glyphs[Math.floor(n * glyphs.length)];
+              const cloud = Math.sin(x * 7 + y * 9 + t * 0.17) + Math.sin(x * 15 - y * 7 - t * 0.09) + Math.sin(y * 21 + x * 3);
+              const threshold = s.fieldDensity / 100 * Math.min(1, 0.3 + Math.max(0, cloud) * 0.42);
+              if (n > threshold) continue;
+              const fleck = cloud > 1.1 && n > threshold * 0.56;
+              shade = fleck && n > threshold * 0.85 ? s.sclera : n > threshold * 0.62 ? s.accent : s.iris;
+              light = fleck ? 0.65 + Math.min(0.35, cloud * 0.12) : 0.22 + Math.max(0, cloud) * 0.15 + n * 0.16;
+              char = chooseGlyph(Math.min(0.98, 0.15 + Math.max(0, cloud) * 0.3), Math.atan2(y, x), n);
+            } else if (a.region === "lid") {
+              if (n > 0.75) continue;
+              shade = s.iris;
+              light = 0.15 + a.light * 0.35;
+              char = y < 0 ? "_" : "-";
             } else if (a.region === "pupil") {
               if (a.light < 0.09) continue;
               shade = s.sclera;
               light = a.light;
-              char = "@";
+              char = "*";
+            } else if (a.region === "sclera") {
+              shade = s.sclera;
+              light = (0.12 + 0.88 * a.light) * (0.9 + n * 0.1);
+              char = a.light < 0.45 ? "." : n < 0.17 ? "." : n < 0.37 ? ":" : n < 0.58 ? "+" : n < 0.77 ? "*" : n < 0.9 ? "x" : "-";
             } else {
-              shade = a.region === "sclera" ? s.sclera : a.accent ? s.accent : s.iris;
-              light = (0.48 + 0.52 * a.light) * (0.82 + n * 0.18);
-              char = glyphs[Math.min(glyphs.length - 1, Math.floor((0.36 + a.light * 0.55 + n * 0.08) * (glyphs.length - 1)))];
+              const angle = Math.atan2(y - this.pose.y * 0.1 + 0.015, x - this.pose.x * 0.22 - 0.035);
+              shade = a.glint > 0.35 ? s.sclera : a.accent ? s.accent : s.iris;
+              light = (0.32 + 0.68 * a.light) * (0.96 + n * 0.04);
+              const tone = Math.max(0, Math.min(1, 0.22 + a.light * (0.5 + s.fiberDensity / 180)));
+              const direction = Math.abs(Math.cos(angle)) > 0.8 ? "-" : Math.abs(Math.sin(angle)) > 0.8 ? "|" : Math.sin(angle) * Math.cos(angle) > 0 ? "\\" : "/";
+              char = tone > 0.65 ? direction : chooseGlyph(tone, angle, 0.45);
             }
-            ctx.fillStyle = color(shade, light);
+            ctx.fillStyle = a.region === "iris" ? irisColor(shade, s.sclera, light) : color(shade, light);
             ctx.fillText(char, px, py);
           }
         }

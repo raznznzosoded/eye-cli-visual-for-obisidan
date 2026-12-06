@@ -5,7 +5,7 @@ const {EyeDisplay}=require('../src/view');
 
 function environment(width=300,height=600){
  const frames=new Map();let id=0, draws=0;
- const ctx={setTransform(){},fillRect(){draws++},fillText(){}};
+ const ctx={setTransform(){},fillRect(){draws++},fillText(){},createRadialGradient(){return {addColorStop(){}}}};
  const win={devicePixelRatio:1.5,innerWidth:1000,innerHeight:800,performance:{now:()=>0},requestAnimationFrame(fn){frames.set(++id,fn);return id},cancelAnimationFrame(n){frames.delete(n)}};
  class Observer{constructor(cb){this.cb=cb} observe(){} disconnect(){} }
  win.ResizeObserver=win.IntersectionObserver=Observer;
@@ -21,6 +21,9 @@ test('animation uses the owning window and caps rendering frequency',()=>{
  global.requestAnimationFrame=()=>{throw Error('wrong window')};
  for(let t=0;t<=100;t+=10)e.frame(t);
  assert.ok(draws<=4,`drew ${draws} times in 100ms`);d.destroy();
+});
+test('startup does not schedule an imaginary blink',()=>{
+ const e=environment();const d=new EyeDisplay(e.root,{},()=>{});assert.equal(d.blinkStart,null);e.frame(0);e.frame(100);assert.equal(d.pose.blink,0);d.destroy();
 });
 test('canvas uses owner window pixel ratio and resumes after being hidden',()=>{
  const e=environment();global.window={devicePixelRatio:2};const d=new EyeDisplay(e.root,{},()=>{});assert.equal(d.canvas.width,450);d.intersection.cb([{isIntersecting:false}]);d.resize.cb();assert.equal(e.frames.size,0);d.intersection.cb([{isIntersecting:true}]);assert.equal(e.frames.size,1);e.frame(10);assert.ok(e.draws>0);d.destroy();
