@@ -9,8 +9,8 @@ class EyeView extends ItemView {
  async onClose(){if(this.display){this.display.destroy();this.display=null}if(this.root){this.root.remove();this.root=null}}
 }
 module.exports=class EyePlugin extends Plugin {
- async onload(){this.settings=normalize(await this.loadData());this.pendingSave=null;this.saveTimer=null;this.saving=null;this.registerView(VIEW,leaf=>new EyeView(leaf,this));this.addRibbonIcon('eye','Открыть ASCII Eye',()=>this.activate());this.addCommand({id:'open-ascii-eye',name:'Открыть ASCII Eye',callback:()=>this.activate()});}
- updateSettings(settings,source){this.settings=normalize(settings);for(const leaf of this.app.workspace.getLeavesOfType(VIEW)){const view=leaf.view;if(view!==source&&view.display){view.display.settings={...this.settings};view.display.buildPanel();view.display.draw()}}this.pendingSave={...this.settings};clearTimeout(this.saveTimer);this.saveTimer=setTimeout(()=>{this.saveTimer=null;this.flushSettings()},250)}
+ async onload(){const raw=await this.loadData();this.settings=normalize(raw);this.pendingSave=raw&&Object.hasOwn(raw,'mood')?{...this.settings}:null;this.saveTimer=null;this.saving=null;if(this.pendingSave)this.flushSettings();this.registerView(VIEW,leaf=>new EyeView(leaf,this));this.addRibbonIcon('eye','Открыть ASCII Eye',()=>this.activate());this.addCommand({id:'open-ascii-eye',name:'Открыть ASCII Eye',callback:()=>this.activate()});}
+ updateSettings(settings,source){this.settings=normalize(settings);for(const leaf of this.app.workspace.getLeavesOfType(VIEW)){const view=leaf.view;if(view!==source&&view.display){view.display.settings={...this.settings};view.display.syncControls();view.display.draw()}}this.pendingSave={...this.settings};clearTimeout(this.saveTimer);this.saveTimer=setTimeout(()=>{this.saveTimer=null;this.flushSettings()},250)}
  flushSettings(){
   if(this.saving)return this.saving;
   if(!this.pendingSave)return Promise.resolve();

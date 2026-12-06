@@ -48,6 +48,9 @@ function pluginHarness(){
  return {plugin,get factory(){return factory}};
 }
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+test('legacy mood is migrated to durable tension on load',async()=>{
+ const {plugin}=pluginHarness();let disk={mood:'tense',iris:'#123456'};plugin.loadData=async()=>disk;plugin.saveData=async value=>{disk=value};await plugin.onload();await plugin.onunload();assert.equal(disk.tension,100);assert.equal(disk.iris,'#123456');assert.equal(disk.mood,undefined);
+});
 test('settings writes coalesce while one save is in flight and retain latest',async()=>{
  const {plugin}=pluginHarness();let release;const writes=[];plugin.saveData=s=>{writes.push(s);return writes.length===1?new Promise(r=>release=r):Promise.resolve()};await plugin.onload();
  plugin.updateSettings({density:100});await sleep(300);for(let n=101;n<=120;n++)plugin.updateSettings({density:n});await sleep(300);assert.equal(writes.length,1);release();await sleep(350);assert.equal(writes.length,2);assert.equal(writes[1].density,120);await plugin.onunload();
@@ -68,11 +71,21 @@ test('new sliders update independently and survive persistence',async()=>{
 test('new controls persist independently while rainbow never saves settings',()=>{
  const e=environment();let saved=[],d=new EyeDisplay(e.root,{iris:'#123456'},s=>saved.push(s));
  for(const [name,value,key] of [['Глитч','175','glitch'],['Цветной глитч','160','colorGlitch'],['Острота уголков','90','cornerSharpness']]){const input=d.panel.children.find(x=>x.textContent===name).children[0];input.value=value;input.oninput();assert.equal(saved.at(-1)[key],+value)}
- const mood=d.panel.children.find(x=>x.textContent==='Настроение').children[0];mood.value='tense';mood.onchange();assert.equal(saved.at(-1).mood,'tense');assert.equal(saved.at(-1).glitch,175);assert.equal(saved.at(-1).colorGlitch,160);
+ const mood=d.panel.children.find(x=>x.textContent==='Напряжение').children[0];mood.value='75';mood.oninput();assert.equal(saved.at(-1).tension,75);assert.equal(saved.at(-1).glitch,175);assert.equal(saved.at(-1).colorGlitch,160);
+ const geometry=d.panel.children.find(x=>x.tag==='details');assert.ok(geometry);assert.ok(!geometry.open);for(const [name,key,value] of [['Длина глаза','eyeLength',25],['Высота левого уголка','leftCornerHeight',70],['Высота правого уголка','rightCornerHeight',20]]){const input=geometry.children.find(x=>x.textContent===name).children[0];input.value=String(value);input.oninput();assert.equal(saved.at(-1)[key],value)}
  const count=saved.length;d.panel.children.find(x=>x.textContent==='Радуга глаза').onclick();assert.equal(saved.length,count);assert.equal(d.settings.iris,'#123456');
  d.intersection.cb([{isIntersecting:false}]);assert.equal(e.frames.size,0);d.destroy();assert.equal(e.frames.size,0);
 });
 test('closing and reopening the same view removes its root',async()=>{
  const e=environment();const harness=pluginHarness();const {plugin}=harness;plugin.saveData=async()=>{};await plugin.onload();const content=e.doc.createElement('div');content.createDiv=function(){const child=e.doc.createElement('div');child.remove=()=>{this.children=this.children.filter(x=>x!==child)};this.children.push(child);return child};
  const view=harness.factory({contentEl:content});await view.onOpen();await view.onClose();await view.onOpen();assert.equal(content.children.length,1);await view.onClose();await plugin.onunload();
+});
+test('cross-view updates and preset changes retain geometry section and control identity',async()=>{
+ const e=environment(),{plugin}=pluginHarness();plugin.saveData=async()=>{};await plugin.onload();
+ const source={}, d=new EyeDisplay(e.root,{},()=>{});plugin.app.workspace.getLeavesOfType=()=>[{view:source},{view:{display:d}}];
+ const geometry=d.panel.children.find(x=>x.tag==='details');geometry.open=true;const focused=d.controls.eyeLength;
+ plugin.updateSettings({eyeLength:80,iris:'#123456'},source);
+ assert.equal(d.panel.children.find(x=>x.tag==='details'),geometry);assert.equal(geometry.open,true);assert.equal(d.controls.eyeLength,focused);assert.equal(focused.value,'80');
+ const preset=d.controls.preset;preset.value='gold';preset.onchange();assert.equal(d.controls.preset,preset);assert.equal(d.panel.children.find(x=>x.tag==='details'),geometry);assert.equal(geometry.open,true);assert.equal(d.controls.iris.value,d.settings.iris);
+ d.destroy();plugin.app.workspace.getLeavesOfType=()=>[];await plugin.onunload();
 });

@@ -7,7 +7,7 @@ test('rainbow tint preserves fractional alpha',()=>{
  assert.match(rainbowColor('rgb(10,20,30)',.4,.5,1),/^rgb\(\d+,\d+,\d+\)$/);
 });
 test('new settings migrate, validate and keep independent glitch strengths',()=>{
- const s=normalize({glitch:170,iris:'#123456'});assert.equal(s.glitch,170);assert.equal(s.colorGlitch,0);assert.equal(s.cornerSharpness,50);assert.equal(s.mood,'calm');assert.equal(s.iris,'#123456');
+ const s=normalize({glitch:170,iris:'#123456'});assert.equal(s.glitch,170);assert.equal(s.colorGlitch,0);assert.equal(s.cornerSharpness,50);assert.equal(s.tension,0);assert.equal(s.iris,'#123456');
  assert.equal(normalize({glitch:999,colorGlitch:999,cornerSharpness:-3,mood:'bad'}).glitch,200);
  assert.equal(normalize({colorGlitch:999}).colorGlitch,200);assert.equal(normalize({cornerSharpness:-3}).cornerSharpness,0);
  let max=0;for(let t=0;t<100;t++)for(let r=0;r<100;r++)max=Math.max(max,Math.abs(glitchOffset(r,t/10,200))-Math.abs(glitchOffset(r,t/10,100)));assert.ok(max>0);
