@@ -23,7 +23,7 @@ var require_eye = __commonJS({
     function normalize2(raw = {}) {
       if (!raw || typeof raw !== "object") raw = {};
       const preset = Object.hasOwn(presets, raw.preset) ? raw.preset : defaults.preset;
-      const result = { ...defaults, ...presets[preset], preset };
+      const result = { ...defaults, ...presets[preset], preset, language: raw.language === "en" ? "en" : "ru" };
       for (const k of ["iris", "accent", "sclera", "background"]) if (typeof raw[k] === "string" && /^#[0-9a-f]{6}$/i.test(raw[k])) result[k] = raw[k];
       if (["auto", "pointer"].includes(raw.mode)) result.mode = raw.mode;
       if (["slow", "medium"].includes(raw.speed)) result.speed = raw.speed;
@@ -204,10 +204,89 @@ var require_eye = __commonJS({
   }
 });
 
+// src/i18n.js
+var require_i18n = __commonJS({
+  "src/i18n.js"(exports2, module2) {
+    var english = {
+      "\u0410\u043D\u0438\u043C\u0438\u0440\u043E\u0432\u0430\u043D\u043D\u044B\u0439 \u0433\u043B\u0430\u0437 \u0438\u0437 \u0441\u0438\u043C\u0432\u043E\u043B\u043E\u0432": "Animated ASCII eye",
+      "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438": "Open settings",
+      "\u0417\u0430\u043A\u0440\u044B\u0442\u044C \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438": "Close settings",
+      "\u041F\u0440\u0435\u0441\u0435\u0442": "Preset",
+      "\u0413\u043E\u043B\u0443\u0431\u043E\u0439": "Blue",
+      "\u041A\u0440\u0430\u0441\u043D\u044B\u0439": "Crimson",
+      "\u0421\u043F\u043E\u043A\u043E\u0439\u043D\u044B\u0439": "Dusk",
+      "\u0410\u0432\u0440\u043E\u0440\u0430": "Aurora",
+      "\u0423\u0433\u043B\u0438": "Ember",
+      "\u0410\u043C\u0435\u0442\u0438\u0441\u0442": "Amethyst",
+      "\u041E\u043A\u0435\u0430\u043D": "Ocean",
+      "\u0417\u043E\u043B\u043E\u0442\u043E": "Gold",
+      "\u0420\u043E\u0437\u0430": "Rose",
+      "\u0418\u043D\u0435\u0439": "Frost",
+      "\u0412\u0437\u0433\u043B\u044F\u0434": "Gaze",
+      "\u0410\u0432\u0442\u043E\u043D\u043E\u043C\u043D\u044B\u0439": "Autonomous",
+      "\u0417\u0430 \u0443\u043A\u0430\u0437\u0430\u0442\u0435\u043B\u0435\u043C": "Follow pointer",
+      "\u0421\u043A\u043E\u0440\u043E\u0441\u0442\u044C": "Speed",
+      "\u041C\u0435\u0434\u043B\u0435\u043D\u043D\u0430\u044F": "Slow",
+      "\u0421\u0440\u0435\u0434\u043D\u044F\u044F": "Medium",
+      "\u041D\u0430\u043F\u0440\u044F\u0436\u0435\u043D\u0438\u0435": "Tension",
+      "\u0420\u0430\u0434\u0443\u0436\u043A\u0430": "Iris",
+      "\u0410\u043A\u0446\u0435\u043D\u0442": "Accent",
+      "\u0411\u0435\u043B\u043E\u043A": "Sclera",
+      "\u0424\u043E\u043D": "Background",
+      "\u041F\u043B\u043E\u0442\u043D\u043E\u0441\u0442\u044C \u0441\u0438\u043C\u0432\u043E\u043B\u043E\u0432": "Character density",
+      "\u041F\u043B\u043E\u0442\u043D\u043E\u0441\u0442\u044C \u043E\u043A\u0440\u0443\u0436\u0435\u043D\u0438\u044F": "Surrounding density",
+      "\u041F\u043B\u043E\u0442\u043D\u043E\u0441\u0442\u044C \u0432\u043E\u043B\u043E\u043A\u043E\u043D": "Fiber density",
+      "\u0421\u0432\u0435\u0447\u0435\u043D\u0438\u0435": "Glow",
+      "\u0420\u0430\u0441\u0442\u044F\u0436\u0435\u043D\u0438\u0435 \u043E\u0431\u043B\u0430\u043A\u043E\u0432": "Cloud stretch",
+      "\u0412\u0438\u0434\u0438\u043C\u043E\u0441\u0442\u044C \u0434\u0430\u043B\u044C\u043D\u0438\u0445 \u043E\u0431\u043B\u0430\u043A\u043E\u0432": "Distant cloud visibility",
+      "\u0421\u0438\u043B\u0430 \u0438\u043C\u043F\u0443\u043B\u044C\u0441\u0430": "Pulse strength",
+      "\u041B\u043E\u043A\u0430\u043B\u044C\u043D\u043E\u0435 \u0441\u0432\u0435\u0447\u0435\u043D\u0438\u0435": "Local glow",
+      "\u0413\u043B\u0438\u0442\u0447": "Glitch",
+      "\u0426\u0432\u0435\u0442\u043D\u043E\u0439 \u0433\u043B\u0438\u0442\u0447": "Color glitch",
+      "\u041E\u0441\u0442\u0440\u043E\u0442\u0430 \u0443\u0433\u043E\u043B\u043A\u043E\u0432": "Corner sharpness",
+      "\u0424\u043E\u0440\u043C\u0430 \u0433\u043B\u0430\u0437\u0430": "Eye shape",
+      "\u0417\u0430\u043E\u0441\u0442\u0440\u0451\u043D\u043D\u043E\u0441\u0442\u044C \u0443\u0433\u043E\u043B\u043A\u043E\u0432": "Corner pointiness",
+      "\u0414\u043B\u0438\u043D\u0430 \u0433\u043B\u0430\u0437\u0430": "Eye length",
+      "\u0412\u044B\u0441\u043E\u0442\u0430 \u043B\u0435\u0432\u043E\u0433\u043E \u0443\u0433\u043E\u043B\u043A\u0430": "Left corner height",
+      "\u0412\u044B\u0441\u043E\u0442\u0430 \u043F\u0440\u0430\u0432\u043E\u0433\u043E \u0443\u0433\u043E\u043B\u043A\u0430": "Right corner height",
+      "\u0420\u0435\u0441\u043D\u0438\u0446\u044B": "Eyelashes",
+      "\u0411\u0440\u043E\u0432\u044C: \u0432\u0438\u0434\u0438\u043C\u043E\u0441\u0442\u044C": "Eyebrow visibility",
+      "\u0411\u0440\u043E\u0432\u044C: \u043C\u044F\u0433\u043A\u043E\u0441\u0442\u044C": "Eyebrow softness",
+      "\u0411\u0440\u043E\u0432\u044C: \u0440\u0430\u0441\u0441\u0435\u044F\u043D\u043D\u043E\u0441\u0442\u044C": "Eyebrow scatter",
+      "\u0412\u0441\u0435\u0433\u0434\u0430 \u0447\u0451\u0440\u043D\u044B\u0439 \u0444\u043E\u043D": "Always black background",
+      "\u0413\u0440\u044F\u0437\u044C": "Dirt",
+      "\u0421\u0438\u043C\u0432\u043E\u043B\u044C\u043D\u044B\u0439 \u0434\u043E\u0436\u0434\u044C": "Character rain",
+      "\u0412\u0438\u0434\u0438\u043C\u043E\u0441\u0442\u044C \u0434\u043E\u0436\u0434\u044F": "Rain visibility",
+      "\u0421\u043A\u043E\u0440\u043E\u0441\u0442\u044C \u0434\u043E\u0436\u0434\u044F": "Rain speed",
+      "\u041F\u043B\u043E\u0442\u043D\u043E\u0441\u0442\u044C \u0434\u043E\u0436\u0434\u044F": "Rain density",
+      "\u041E\u0431\u043B\u0430\u0447\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430": "Cloud map",
+      "\u0421\u043A\u043E\u0440\u043E\u0441\u0442\u044C \u043A\u0430\u0440\u0442\u044B": "Map speed",
+      "\u0412\u0438\u0434\u0438\u043C\u043E\u0441\u0442\u044C \u043A\u0430\u0440\u0442\u044B": "Map visibility",
+      "\u041C\u044F\u0433\u043A\u043E\u0441\u0442\u044C \u043A\u0440\u0430\u0451\u0432 \u043A\u0430\u0440\u0442\u044B": "Map edge softness",
+      "\u041D\u0430\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u0438\u0435 \u043A\u0430\u0440\u0442\u044B": "Map direction",
+      "\u0412\u043B\u0435\u0432\u043E": "Left",
+      "\u0412\u043F\u0440\u0430\u0432\u043E": "Right",
+      "\u0412\u0432\u0435\u0440\u0445": "Up",
+      "\u0412\u043D\u0438\u0437": "Down",
+      "\u041C\u043E\u0440\u0433\u0430\u043D\u0438\u0435": "Blink",
+      "\u0420\u0430\u0434\u0443\u0433\u0430 \u0433\u043B\u0430\u0437\u0430": "Eye rainbow",
+      "\u0423\u043A\u0430\u0437\u0430\u0442\u0435\u043B\u044C \u043E\u0442\u0441\u043B\u0435\u0436\u0438\u0432\u0430\u0435\u0442\u0441\u044F \u0442\u043E\u043B\u044C\u043A\u043E \u0432\u043D\u0443\u0442\u0440\u0438 \u043E\u043A\u043D\u0430. \u041D\u0430 \u0441\u0435\u043D\u0441\u043E\u0440\u043D\u043E\u043C \u044D\u043A\u0440\u0430\u043D\u0435 \u0434\u043E\u0441\u0442\u0443\u043F\u043D\u043E \u043A\u0430\u0441\u0430\u043D\u0438\u0435; \u0430\u0432\u0442\u043E\u043D\u043E\u043C\u043D\u044B\u0439 \u0440\u0435\u0436\u0438\u043C \u0440\u0430\u0431\u043E\u0442\u0430\u0435\u0442 \u0431\u0435\u0437 \u0443\u043A\u0430\u0437\u0430\u0442\u0435\u043B\u044F.": "The pointer is tracked only inside the window. Touch is supported on touchscreens; autonomous mode works without a pointer.",
+      "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u0433\u043B\u0430\u0437": "Open eye",
+      "\u041E\u0442\u043A\u0440\u044B\u0442\u044C ASCII Eye": "Open ASCII Eye",
+      "ASCII Eye: \u043D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u0441\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u044C \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438": "ASCII Eye: failed to save settings"
+    };
+    function translate2(language, text) {
+      return language === "en" ? english[text] || text : text;
+    }
+    module2.exports = { translate: translate2, english };
+  }
+});
+
 // src/view.js
 var require_view = __commonJS({
   "src/view.js"(exports2, module2) {
     var { presets, normalize: normalize2, sample, hash, gazeTarget, blinkAt, fieldPoint, chooseGlyph, cloudCoordinates, farVisibility, impactWave, localHighlight, glitchOffset, rainbowEnvelope, mapOffset, mapField, dirtGlyph, eyeScale, browField, rainGlyph } = require_eye();
+    var { translate: translate2, english } = require_i18n();
     function clearOfEye(x, y, width, height, pose, s, wave, t) {
       for (let dx = -width; dx <= width + 1e-6; dx += width || 1) for (let dy = -height; dy <= height + 1e-6; dy += height || 1) {
         const p = fieldPoint(x + dx, y + dy, wave, t);
@@ -268,9 +347,10 @@ var require_view = __commonJS({
           this.panel.hidden = !this.panel.hidden;
           this.button.textContent = this.panel.hidden ? "+" : "\u2212";
           this.button.setAttribute("aria-expanded", String(!this.panel.hidden));
-          this.button.setAttribute("aria-label", this.panel.hidden ? "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438" : "\u0417\u0430\u043A\u0440\u044B\u0442\u044C \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438");
+          this.updateLanguage();
         };
         this.buildPanel();
+        this.updateLanguage();
         this.pointer = (e) => {
           if (this.settings.mode !== "pointer") return;
           const win = this.root.ownerDocument.defaultView;
@@ -457,12 +537,43 @@ var require_view = __commonJS({
         note.className = "ascii-eye-note";
         note.textContent = "\u0423\u043A\u0430\u0437\u0430\u0442\u0435\u043B\u044C \u043E\u0442\u0441\u043B\u0435\u0436\u0438\u0432\u0430\u0435\u0442\u0441\u044F \u0442\u043E\u043B\u044C\u043A\u043E \u0432\u043D\u0443\u0442\u0440\u0438 \u043E\u043A\u043D\u0430. \u041D\u0430 \u0441\u0435\u043D\u0441\u043E\u0440\u043D\u043E\u043C \u044D\u043A\u0440\u0430\u043D\u0435 \u0434\u043E\u0441\u0442\u0443\u043F\u043D\u043E \u043A\u0430\u0441\u0430\u043D\u0438\u0435; \u0430\u0432\u0442\u043E\u043D\u043E\u043C\u043D\u044B\u0439 \u0440\u0435\u0436\u0438\u043C \u0440\u0430\u0431\u043E\u0442\u0430\u0435\u0442 \u0431\u0435\u0437 \u0443\u043A\u0430\u0437\u0430\u0442\u0435\u043B\u044F.";
         this.panel.appendChild(note);
+        this.languageButton = this.doc.createElement("button");
+        this.languageButton.type = "button";
+        this.languageButton.onclick = () => {
+          this.settings.language = this.settings.language === "ru" ? "en" : "ru";
+          this.updateLanguage();
+          this.changed();
+        };
+        this.panel.appendChild(this.languageButton);
+        this.translatable = [];
+        const collect = (node) => {
+          if (!node) return;
+          const first = node.firstChild;
+          const text = first && first.nodeType === 3 ? first.nodeValue : node.textContent;
+          if (Object.hasOwn(english, text)) this.translatable.push({ node, text, textNode: first && first.nodeType === 3 ? first : null });
+          for (const child of node.children || []) collect(child);
+        };
+        collect(this.panel);
+      }
+      updateLanguage() {
+        const lang = this.settings.language;
+        for (const { node, text, textNode } of this.translatable) {
+          const value = translate2(lang, text);
+          if (textNode) textNode.nodeValue = value;
+          else node.textContent = value;
+        }
+        this.canvas.setAttribute("aria-label", translate2(lang, "\u0410\u043D\u0438\u043C\u0438\u0440\u043E\u0432\u0430\u043D\u043D\u044B\u0439 \u0433\u043B\u0430\u0437 \u0438\u0437 \u0441\u0438\u043C\u0432\u043E\u043B\u043E\u0432"));
+        this.button.setAttribute("aria-label", translate2(lang, this.panel.hidden ? "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438" : "\u0417\u0430\u043A\u0440\u044B\u0442\u044C \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438"));
+        this.languageButton.textContent = lang === "ru" ? "ENG" : "\u0420\u0423\u0421";
+        this.languageButton.setAttribute("aria-label", lang === "ru" ? "Switch language to English" : "\u041F\u0435\u0440\u0435\u043A\u043B\u044E\u0447\u0438\u0442\u044C \u044F\u0437\u044B\u043A \u043D\u0430 \u0440\u0443\u0441\u0441\u043A\u0438\u0439");
+        this.languageButton.setAttribute("title", lang === "ru" ? "Switch language to English" : "\u041F\u0435\u0440\u0435\u043A\u043B\u044E\u0447\u0438\u0442\u044C \u044F\u0437\u044B\u043A \u043D\u0430 \u0440\u0443\u0441\u0441\u043A\u0438\u0439");
       }
       syncControls() {
         for (const [key, input] of Object.entries(this.controls)) {
           if (input.type === "checkbox") input.checked = this.settings[key];
           else input.value = String(this.settings[key]);
         }
+        this.updateLanguage();
       }
       changed() {
         this.settings = normalize2(this.settings);
@@ -676,6 +787,7 @@ var require_view = __commonJS({
 var { Plugin, ItemView } = require("obsidian");
 var { normalize } = require_eye();
 var { EyeDisplay } = require_view();
+var { translate } = require_i18n();
 var VIEW = "ascii-eye-view";
 var EyeView = class extends ItemView {
   constructor(leaf, plugin) {
@@ -710,17 +822,24 @@ var EyeView = class extends ItemView {
 module.exports = class EyePlugin extends Plugin {
   async onload() {
     const raw = await this.loadData();
-    this.settings = normalize(raw);
+    this.settings = normalize(raw === null ? { language: "en" } : raw);
     this.pendingSave = raw && Object.hasOwn(raw, "mood") ? { ...this.settings } : null;
     this.saveTimer = null;
     this.saving = null;
     if (this.pendingSave) this.flushSettings();
     this.registerView(VIEW, (leaf) => new EyeView(leaf, this));
-    this.addRibbonIcon("eye", "\u041E\u0442\u043A\u0440\u044B\u0442\u044C ASCII Eye", () => this.activate());
-    this.addCommand({ id: "open-ascii-eye", name: "\u041E\u0442\u043A\u0440\u044B\u0442\u044C ASCII Eye", callback: () => this.activate() });
+    const name = translate(this.settings.language, "\u041E\u0442\u043A\u0440\u044B\u0442\u044C ASCII Eye");
+    this.ribbon = this.addRibbonIcon("eye", name, () => this.activate());
+    this.addCommand({ id: "open", name: translate(this.settings.language, "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u0433\u043B\u0430\u0437"), callback: () => this.activate() });
   }
+  // Obsidian owns the registered command name; it is localized on the next reload.
   updateSettings(settings, source) {
     this.settings = normalize(settings);
+    const name = translate(this.settings.language, "\u041E\u0442\u043A\u0440\u044B\u0442\u044C ASCII Eye");
+    if (this.ribbon) {
+      this.ribbon.setAttribute("aria-label", name);
+      this.ribbon.setAttribute("title", name);
+    }
     for (const leaf of this.app.workspace.getLeavesOfType(VIEW)) {
       const view = leaf.view;
       if (view !== source && view.display) {
@@ -745,7 +864,7 @@ module.exports = class EyePlugin extends Plugin {
     this.saving = Promise.resolve().then(() => this.saveData(snapshot)).catch((error) => {
       failed = true;
       if (!this.pendingSave) this.pendingSave = snapshot;
-      console.error("ASCII Eye: failed to save settings", error);
+      console.error(translate(this.settings.language, "ASCII Eye: \u043D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u0441\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u044C \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438"), error);
     }).then(() => {
       this.saving = null;
       if (this.pendingSave && !this.saveTimer && (!failed || this.pendingSave !== snapshot)) return this.flushSettings();
@@ -761,7 +880,6 @@ module.exports = class EyePlugin extends Plugin {
     this.app.workspace.revealLeaf(leaf);
   }
   async onunload() {
-    for (const leaf of this.app.workspace.getLeavesOfType(VIEW)) leaf.detach();
     clearTimeout(this.saveTimer);
     this.saveTimer = null;
     await this.flushSettings();

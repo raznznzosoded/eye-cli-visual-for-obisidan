@@ -15,7 +15,7 @@ const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 function normalize(raw={}) {
  if (!raw || typeof raw!=='object') raw={};
  const preset=Object.hasOwn(presets,raw.preset)?raw.preset:defaults.preset;
- const result={...defaults,...presets[preset],preset};
+ const result={...defaults,...presets[preset],preset,language:raw.language==='en'?'en':'ru'};
  for(const k of ['iris','accent','sclera','background']) if(typeof raw[k]==='string' && /^#[0-9a-f]{6}$/i.test(raw[k])) result[k]=raw[k];
  if(['auto','pointer'].includes(raw.mode)) result.mode=raw.mode;
  if(['slow','medium'].includes(raw.speed)) result.speed=raw.speed;

@@ -10,7 +10,7 @@ function environment(width=300,height=600){
  class Observer{constructor(cb){this.cb=cb} observe(){} disconnect(){} }
  win.ResizeObserver=win.IntersectionObserver=Observer;
  const doc={defaultView:win,hidden:false,addEventListener(){},removeEventListener(){},createElement(tag){return element(tag)}};
- function element(tag){return {tag,ownerDocument:doc,isConnected:true,children:[],classList:{add(){}},setAttribute(){},appendChild(c){this.children.push(c)},getBoundingClientRect(){return {width,height}},getContext(){return ctx},set innerHTML(v){if(v==='')this.children=[]}}}
+ function element(tag){return {tag,ownerDocument:doc,isConnected:true,children:[],attributes:{},classList:{add(){}},setAttribute(k,v){this.attributes[k]=v},focus(){doc.activeElement=this},appendChild(c){this.children.push(c)},getBoundingClientRect(){return {width,height}},getContext(){return ctx},set innerHTML(v){if(v==='')this.children=[]}}}
  global.document=doc;global.window=win;global.ResizeObserver=Observer;global.IntersectionObserver=Observer;global.requestAnimationFrame=win.requestAnimationFrame;global.cancelAnimationFrame=win.cancelAnimationFrame;
  const root=element('root');
  return {root,doc,win,frames,get draws(){return draws},frame(t){const [key,fn]=frames.entries().next().value;frames.delete(key);fn(t)}};
@@ -48,6 +48,15 @@ function pluginHarness(){
  return {plugin,get factory(){return factory}};
 }
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+test('fresh installation defaults to English',async()=>{
+ const {plugin}=pluginHarness();plugin.loadData=async()=>null;await plugin.onload();assert.equal(plugin.settings.language,'en');await plugin.onunload();
+});
+test('legacy saved data without a language remains Russian',async()=>{
+ for(const data of [{},{density:111}]){const {plugin}=pluginHarness();plugin.loadData=async()=>data;await plugin.onload();assert.equal(plugin.settings.language,'ru');await plugin.onunload()}
+});
+test('fresh installation persists a changed language across reloads',async()=>{
+ const {plugin}=pluginHarness();let disk=null;plugin.loadData=async()=>disk;plugin.saveData=async value=>{disk=value};await plugin.onload();plugin.updateSettings({...plugin.settings,language:'ru'});await plugin.onunload();assert.equal(disk.language,'ru');await plugin.onload();assert.equal(plugin.settings.language,'ru');await plugin.onunload();
+});
 test('legacy mood is migrated to durable tension on load',async()=>{
  const {plugin}=pluginHarness();let disk={mood:'tense',iris:'#123456'};plugin.loadData=async()=>disk;plugin.saveData=async value=>{disk=value};await plugin.onload();await plugin.onunload();assert.equal(disk.tension,100);assert.equal(disk.iris,'#123456');assert.equal(disk.mood,undefined);
 });
@@ -60,6 +69,9 @@ test('a failed save is handled and a later update can be persisted',async()=>{
 });
 test('unload flushes latest pending settings',async()=>{
  const {plugin}=pluginHarness();const writes=[];plugin.saveData=async s=>writes.push(s);await plugin.onload();plugin.updateSettings({density:111});await plugin.onunload();assert.equal(writes.length,1);assert.equal(writes[0].density,111);
+});
+test('unload preserves existing workspace leaves while flushing settings',async()=>{
+ const {plugin}=pluginHarness();let detached=0,disk;const leaves=[{view:{},detach(){detached++}},{view:{},detach(){detached++}}];plugin.app.workspace.getLeavesOfType=()=>leaves;plugin.saveData=async s=>disk=s;await plugin.onload();plugin.updateSettings({density:111});await plugin.onunload();assert.equal(detached,0);assert.equal(disk.density,111);
 });
 test('black background override persists across presets without losing chosen color',async()=>{
  const e=environment();let saved;const d=new EyeDisplay(e.root,{background:'#123456'},s=>saved=s);
@@ -90,6 +102,31 @@ test('new controls persist independently while rainbow never saves settings',()=
 test('closing and reopening the same view removes its root',async()=>{
  const e=environment();const harness=pluginHarness();const {plugin}=harness;plugin.saveData=async()=>{};await plugin.onload();const content=e.doc.createElement('div');content.createDiv=function(){const child=e.doc.createElement('div');child.remove=()=>{this.children=this.children.filter(x=>x!==child)};this.children.push(child);return child};
  const view=harness.factory({contentEl:content});await view.onOpen();await view.onClose();await view.onOpen();assert.equal(content.children.length,1);await view.onClose();await plugin.onunload();
+});
+test('language switch updates both views without rebuilding and persists',async()=>{
+ const a=environment(), b=environment(), {plugin}=pluginHarness();let disk;plugin.saveData=async s=>disk=s;await plugin.onload();
+ const source={},other={}, d1=new EyeDisplay(a.root,plugin.settings,s=>plugin.updateSettings(s,source)),d2=new EyeDisplay(b.root,plugin.settings,s=>plugin.updateSettings(s,other));source.display=d1;other.display=d2;plugin.app.workspace.getLeavesOfType=()=>[{view:source},{view:other}];
+ const geometry=d2.panel.children.find(x=>x.tag==='details');geometry.open=true;const input=d2.controls.eyeLength;d1.button.onclick();
+ assert.ok(d1.languageButton);d1.languageButton.onclick();
+ assert.equal(d1.settings.language,'en');assert.equal(d2.settings.language,'en');assert.equal(d2.controls.eyeLength,input);assert.equal(geometry.open,true);assert.equal(d1.panel.hidden,false);
+ const find=(node,child)=>node?.children.find(n=>n?.children.includes(child))||node?.children.map(n=>find(n,child)).find(Boolean);assert.equal(find(d2.panel,input).textContent,'Eye length');assert.equal(d2.controls.preset.children[0].textContent,'Blue');
+ plugin.app.workspace.getLeavesOfType=()=>[];await plugin.onunload();assert.equal(disk.language,'en');plugin.loadData=async()=>disk;plugin.app.workspace.getLeavesOfType=()=>[];await plugin.onload();assert.equal(plugin.settings.language,'en');await plugin.onunload();d1.destroy();d2.destroy();
+});
+test('every control label and option translates in place in both directions',()=>{
+ const {english}=require('../src/i18n');const e=environment(),d=new EyeDisplay(e.root,{},()=>{});const walk=(n,fn)=>{if(!n)return;fn(n);for(const c of n.children)walk(c,fn)};
+ const visible=[];walk(d.panel,n=>{if(n.textContent&&n!==d.languageButton)visible.push(n)});for(const n of visible)assert.ok(english[n.textContent],`missing translation: ${n.textContent}`);
+ const original=visible.map(n=>n.textContent),input=d.controls.eyeLength;input.focus();d.languageButton.onclick();assert.equal(e.doc.activeElement,input);visible.forEach((n,i)=>assert.equal(n.textContent,english[original[i]]));assert.equal(d.canvas.attributes['aria-label'],'Animated ASCII eye');assert.equal(d.button.attributes['aria-label'],'Open settings');assert.equal(d.languageButton.attributes.title,'Переключить язык на русский');
+ d.languageButton.onclick();visible.forEach((n,i)=>assert.equal(n.textContent,original[i]));d.destroy();
+});
+test('command retains host prefix during repeated language changes and localizes on reload',async()=>{
+ for(const sameObject of [true,false]){
+  const {plugin}=pluginHarness();let command,registered,disk={language:'ru'};const attrs={};
+  plugin.loadData=async()=>disk;plugin.saveData=async value=>{disk=value};plugin.addRibbonIcon=(icon,title)=>{attrs.title=title;return {setAttribute:(k,v)=>attrs[k]=v}};
+  plugin.addCommand=c=>{command={...c};registered=sameObject?c:{...c};registered.name='ASCII Eye: '+c.name;return registered};
+  await plugin.onload();assert.deepEqual([command.id,command.name],['open','Открыть глаз']);
+  for(const language of ['en','ru','en']){plugin.updateSettings({...plugin.settings,language});assert.equal(registered.name,'ASCII Eye: Открыть глаз');assert.equal(attrs['aria-label'],language==='en'?'Open ASCII Eye':'Открыть ASCII Eye')}
+  await plugin.onunload();await plugin.onload();assert.deepEqual([command.id,command.name,registered.name],['open','Open eye','ASCII Eye: Open eye']);await plugin.onunload();
+ }
 });
 test('cross-view updates and preset changes retain geometry section and control identity',async()=>{
  const e=environment(),{plugin}=pluginHarness();plugin.saveData=async()=>{};await plugin.onload();

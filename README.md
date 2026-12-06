@@ -1,35 +1,141 @@
+# ASCII Eye for Obsidian
+
+An animated, procedural ASCII eye in its own Obsidian tab. Watch it blink and look around, or let its gaze follow your pointer. Adjust the colors, shape and digital background to make a terminal-inspired visual for your workspace.
+
+[English](#features) · [Русский](#ascii-eye-для-obsidian)
+
+![Blue ASCII eye surrounded by animated character clouds and digital rain](images/ascii-eye-blue.png)
+
+![Violet ASCII eye surrounded by animated character clouds and digital rain](images/ascii-eye-violet.png)
+
+The images show two possible looks. The eye is generated from characters at runtime; it is not a video or a static image.
+
+## Features
+
+- A resizable Obsidian view with an animated eye, autonomous gaze, pointer or touch interaction, and optional blinking.
+- Ten color presets plus custom iris, accent, sclera and background colors.
+- Controls for character density, iris fibers, glow, eye tension, corner shape, lashes and eyebrow.
+- Procedural character clouds, a moving cloud map, static texture, optional character rain and independent glitch effects. The rain is inspired by `cmatrix`.
+- An eight-second rainbow iris effect that leaves your saved palette unchanged.
+- Animation pauses when the view or document is hidden. Lower character density if rendering is slow on your device.
+
+This is an ASCII art visualization and visual ambience plugin, not a terminal emulator or a command-line interface.
+
+## Installation
+
+Requires Obsidian 1.15.1 or later. The manifest permits mobile installation, but mobile use has not been verified on real devices.
+
+### From a release
+
+If a [GitHub release](https://github.com/raznznzosoded/eye-cli-visual-for-obisidan/releases) with the plugin files is available, download `main.js`, `manifest.json` and `styles.css` from its assets. Then follow the manual installation steps below. A source-code archive alone is not the same as a release containing the built plugin files.
+
+### Manual installation
+
+1. Obtain `main.js`, `manifest.json` and `styles.css` from this repository or a release. To build `main.js` from source, see [Development](#development).
+2. Create `<your-vault>/.obsidian/plugins/ascii-eye/` and copy all three files into it. If your vault uses a custom Obsidian configuration folder, use that folder instead of `.obsidian`.
+3. In Obsidian, enable community plugins if necessary, reload the app or refresh the community plugin list, and enable **ASCII Eye**.
+4. Click the eye icon in the ribbon or run **ASCII Eye: Открыть глаз** (Russian) or **ASCII Eye: Open eye** (English) from the command palette. Move or resize the tab as you would any other Obsidian view.
+
+If you assigned a hotkey to the former command ID `ascii-eye:open-ascii-eye`, reassign it in Obsidian's hotkey settings to `ascii-eye:open` after updating.
+
+## Settings and use
+
+Click **+** in the top-right corner of the eye view to open its settings; **−** closes them. New installations default to English; existing installations without a saved language retain Russian. Use **РУС** at the bottom of the settings panel to switch to Russian, or **ENG** to switch back; the language is saved. The command palette label may require a plugin or app reload to reflect the change.
+
+- **Preset** selects a palette; changing it replaces the current custom palette colors.
+- **Gaze** switches between **Autonomous** and **Follow pointer**. **Speed** changes gaze speed; **Blink** toggles blinking.
+- Color pickers and density, glow, cloud, glitch, tension and corner controls adjust the visual. **Eye shape** contains eye shape, eyelash and eyebrow controls.
+- **Background** contains background color, cloud and texture settings, an always-black background option, the moving cloud map and character rain. A zero value hides or disables the corresponding effect where applicable.
+- **Eye rainbow** starts the temporary rainbow iris effect. Press it again to restart it.
+
+Settings are saved with the plugin. Pointer and touch events are handled inside the Obsidian window; autonomous mode does not require pointer input.
+
+## Privacy and performance
+
+The plugin renders locally and does not use external services or make network requests in its own code. It stores its settings using Obsidian's plugin data API. Pointer tracking is limited to the Obsidian window; it does not track the system pointer outside it.
+
+Rendering is capped at 30 frames per second, with limits on the character grid and canvas size. Actual performance depends on the device and view size.
+
+## Development
+
+With Node.js and npm installed:
+
+```sh
+npm ci
+npm test
+npm run build
+```
+
+The build writes `main.js` to the repository root.
+
+## License
+
+Distributed under the [MIT License](LICENSE).
+
+---
+
 # ASCII Eye для Obsidian
 
-Анимированный процедурный глаз из символов в отдельной вкладке: десять цветовых пресетов, движение взгляда, моргание и цифровая текстура. Изображение не использует видео или внешние сервисы.
+Анимированный процедурный глаз из ASCII-символов в отдельной вкладке Obsidian. Глаз моргает и самостоятельно переводит взгляд или следует за указателем. Цвета, форму и цифровой фон можно настроить под своё рабочее пространство. Примеры показаны на скриншотах выше.
 
-## Установка вручную
+## Возможности
 
-1. Скопируйте `main.js`, `manifest.json` и `styles.css` в папку `<хранилище>/.obsidian/plugins/ascii-eye/` (создайте её при необходимости).
-2. Перезапустите Obsidian или обновите список сторонних плагинов в настройках, разрешите сторонние плагины и включите **ASCII Eye**.
-3. Нажмите значок глаза на левой панели или выполните команду **Открыть ASCII Eye** через палитру команд. Вкладку можно перемещать и изменять её размер.
+- Вкладка с изменяемым размером, автономным взглядом, реакцией на указатель или касание и отключаемым морганием.
+- Десять цветовых пресетов и отдельные цвета радужки, акцента, белка и фона.
+- Настройка плотности символов и волокон, свечения, напряжения взгляда, уголков глаза, ресниц и брови.
+- Символьные облака, движущаяся облачная карта, неподвижная текстура, необязательный символьный дождь и независимые эффекты глитча. Дождь вдохновлён `cmatrix`.
+- Восьмисекундный радужный эффект радужки без изменения сохранённой палитры.
+- При скрытии вкладки или документа анимация приостанавливается. Если отрисовка работает медленно, уменьшите плотность символов.
 
-## Настройки
+Это визуализация ASCII-арта, а не эмулятор терминала или командная строка. Изображение генерируется программно, а не воспроизводится из видео.
 
-Кнопка **+** в правом верхнем углу вкладки открывает панель; **−** закрывает её. Выберите пресет, автономный взгляд или слежение за указателем, медленную или среднюю скорость, цвета, плотность символов и моргание. Настройки сохраняются в данных плагина. Выбор пресета заменяет пользовательские цвета этого пресета. В автономном режиме взгляд перемещается сам; в режиме указателя реагирует на движение и касание внутри окна Obsidian. За пределами окна системное слежение не используется и данные никуда не отправляются. На мобильном устройстве автономный режим не требует касаний.
+## Установка
 
-Помимо общей плотности сетки доступны независимые регуляторы **Плотность окружения**, **Плотность волокон** и **Свечение**: они меняют созвездие вокруг глаза, характер символов радужки и силу мягкого светового ореола. Символы `.`, `-`, `_`, `*` участвуют в передаче тона и направления. Моргание запускает затухающую волну и за пределами века; при выключенном моргании волны нет. Старые настройки сохраняются, новые параметры получают значения по умолчанию.
+Нужен Obsidian 1.15.1 или новее. Манифест разрешает установку на мобильные устройства, но работа на реальных мобильных устройствах не проверена.
 
-Регуляторы **Растяжение облаков** (только по горизонтали), **Видимость дальних облаков**, **Сила импульса** и **Локальное свечение** независимы от общего свечения и имеют диапазон 0–100. **Глитч** добавляет краткие локальные горизонтальные сдвиги без перекрашивания; независимый **Цветной глитч** сдвигает и перекрашивает другие участки. Каждый имеет диапазон 0–200, ноль отключает соответствующий эффект. **Острота уголков** (0–100) меняет форму век, в том числе при моргании; 50 соответствует прежней форме. **Напряжение** плавно меняет взгляд от спокойного (0) до прищуренного (100), сохраняя движение и моргание. В свёрнутом разделе **Форма глаза** доступны независимые регуляторы длины и высоты левого и правого уголков; 50 — исходная форма, увеличение высоты поднимает уголок.
+### Из релиза
 
-В разделе **Фон** выбираются цвет фона, плотность окружения, горизонтальное растяжение и видимость дальних облаков. Флажок **Всегда чёрный фон** заменяет только базовый цвет на чёрный, не затрагивая слои и сохранённый цвет; он сохраняется при смене пресета и после перезапуска. При выключении снова отображается выбранный цвет. **Грязь** добавляет неподвижные группы символов; 0 отключает их. **Облачная карта** включает отдельный движущийся фоновый слой: регуляторы задают его скорость, видимость и мягкость краёв, а направление выбирается из вариантов влево, вправо, вверх и вниз. Нулевая скорость останавливает движение, нулевая видимость скрывает карту.
+Если в [релизах GitHub](https://github.com/raznznzosoded/eye-cli-visual-for-obisidan/releases) доступны готовые файлы плагина, скачайте `main.js`, `manifest.json` и `styles.css` из файлов релиза и выполните шаги ручной установки. Архив исходного кода сам по себе не заменяет релиз с собранным плагином.
 
-**Заострённость уголков** в разделе «Форма глаза» независимо добавляет заострённые продолжения с обеих сторон, не вырезая исходную форму глаза; 0 отключает продолжения. Это отдельный параметр от «Остроты уголков». Для кончиков заранее резервируется место, поэтому изменение регулятора не уменьшает глаз; в узких вкладках исходный масштаб может быть меньше, чем в предыдущей версии.
+### Вручную
 
-В разделе «Фон» **Символьный дождь** отдельно включает движущиеся вертикальные потоки с яркими головами и затухающими хвостами. **Видимость дождя**, **Скорость дождя** и **Плотность дождя** регулируются от 0 до 100; нулевая видимость или плотность скрывает эффект. Дождь использует цвета текущей палитры, рисуется под другими слоями и по умолчанию выключен. При скрытии вкладки он приостанавливается. Это самостоятельная реализация эффекта, вдохновлённая cmatrix.
+1. Возьмите `main.js`, `manifest.json` и `styles.css` из репозитория или релиза. Чтобы собрать `main.js` из исходного кода, используйте команды из раздела [Разработка](#разработка).
+2. Создайте папку `<хранилище>/.obsidian/plugins/ascii-eye/` и скопируйте в неё все три файла. Если для настроек Obsidian выбрана другая папка, используйте её вместо `.obsidian`.
+3. Разрешите сторонние плагины в Obsidian, при необходимости перезапустите приложение или обновите список плагинов и включите **ASCII Eye**.
+4. Нажмите значок глаза на боковой панели или выполните команду **ASCII Eye: Открыть глаз** (на английском — **ASCII Eye: Open eye**) через палитру команд. Вкладку можно перемещать и изменять её размер.
 
-В разделе **Форма глаза** регулятор **Ресницы** задаёт их длину (0 отключает). **Бровь: видимость** задаёт интенсивность (0 отключает), **Бровь: мягкость** — размытость края, **Бровь: рассеянность** — ширину рассеивания. Все эти регуляторы и параметры карты и грязи имеют диапазон 0–100. При включённой брови глаз может уменьшаться, чтобы она помещалась в области вкладки.
+Если для прежнего идентификатора команды `ascii-eye:open-ascii-eye` была назначена горячая клавиша, после обновления назначьте её заново для `ascii-eye:open` в настройках горячих клавиш Obsidian.
 
-Кнопка **Радуга глаза** на восемь секунд запускает переливающиеся цвета радужки: яркость и скорость перелива плавно возрастают, затем затихают. Исходная палитра возвращается, тёмный зрачок сохраняется. Повторное нажатие начинает эффект заново. Кнопка не меняет сохранённые цвета. При скрытии вкладки анимация и таймер эффекта приостанавливаются. Старое спокойное настроение переносится в напряжение 0, напряжённое — в 100; остальные настройки сохраняются.
+## Настройки и использование
 
-Анимация приостанавливается, когда документ или вкладка скрыты, и освобождает обработчики при закрытии. На слабых устройствах уменьшите плотность символов. Изображение адаптируется к размеру вкладки. Плагин не запрашивает системные разрешения.
+Кнопка **+** в правом верхнем углу открывает настройки; **−** закрывает их. При новой установке интерфейс английский; у существующих пользователей без сохранённого языка остаётся русский. Кнопка **РУС** внизу панели переключает язык на русский, **ENG** возвращает английский; выбор сохраняется. Для обновления названия команды в палитре может потребоваться перезагрузка плагина или приложения.
 
-Сетка ограничена 70–160 столбцами и 24 000 ячейками на кадр, частота отрисовки — не более 30 кадров/с; canvas ограничен 4 млн пикселей и стороной 16 384 пикселя. Регуляторы окружения, волокон и свечения имеют диапазон 0–100. В узких панелях используется шрифт не меньше 4 px, поэтому ячейки могут перекрываться. Это стилизованная процедурная интерпретация, а не воспроизведение фотографии; реальная производительность зависит от устройства и размера панели.
+- **Пресет** выбирает палитру. При смене пресета пользовательские цвета заменяются цветами выбранного пресета.
+- **Взгляд** переключает автономное движение и следование за указателем; **Скорость** меняет скорость взгляда, **Моргание** включает и выключает моргание.
+- Цвета, плотность символов и волокон, свечение, облака, глитч, напряжение и острота уголков регулируются отдельно. В разделе **Форма глаза** находятся настройки формы, ресниц и брови.
+- В разделе **Фон** доступны цвет фона, облака и текстура, принудительно чёрный фон, движущаяся облачная карта и символьный дождь. Нулевое значение соответствующего параметра скрывает или отключает эффект там, где это предусмотрено.
+- **Радуга глаза** запускает временный радужный эффект; повторное нажатие начинает его заново.
+
+Настройки сохраняются в данных плагина. Указатель и касания обрабатываются внутри окна Obsidian; автономному режиму указатель не нужен.
+
+## Приватность и производительность
+
+Плагин отрисовывает изображение локально; в его коде нет сетевых запросов и обращения к внешним сервисам. Настройки сохраняются через API данных плагинов Obsidian. Отслеживание указателя ограничено окном Obsidian, за его пределами системный указатель не отслеживается.
+
+Частота отрисовки ограничена 30 кадрами в секунду, размеры сетки символов и canvas также ограничены. Фактическая производительность зависит от устройства и размера вкладки.
 
 ## Разработка
 
-Требуется Node.js. Выполните `npm ci`, затем `npm test` и `npm run build`. Сборка записывает готовый `main.js` в корень проекта. Плагин рассчитан на Obsidian 1.5.0 и новее; проверка на реальных мобильных устройствах зависит от доступной среды.
+Установите Node.js и npm, затем выполните:
+
+```sh
+npm ci
+npm test
+npm run build
+```
+
+Сборка создаёт `main.js` в корне репозитория.
+
+## Лицензия
+
+Плагин распространяется под [лицензией MIT](LICENSE).

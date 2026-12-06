@@ -1,4 +1,5 @@
 const {presets,normalize,sample,hash,gazeTarget,blinkAt,fieldPoint,chooseGlyph,cloudCoordinates,farVisibility,impactWave,localHighlight,glitchOffset,rainbowEnvelope,mapOffset,mapField,dirtGlyph,eyeScale,browField,rainGlyph}=require('./eye');
+const {translate,english}=require('./i18n');
 // Conservative bounds include the whole monospace glyph and its displaced sampling space.
 function clearOfEye(x,y,width,height,pose,s,wave,t){for(let dx=-width;dx<=width+.000001;dx+=width||1)for(let dy=-height;dy<=height+.000001;dy+=height||1){const p=fieldPoint(x+dx,y+dy,wave,t);if(sample(p.x,p.y,pose,s).region!=='outside')return false}return true}
 function rgb(hex){return [1,3,5].map(i=>parseInt(hex.slice(i,i+2),16))}
@@ -13,8 +14,9 @@ class EyeDisplay {
   this.canvas=this.doc.createElement('canvas');this.canvas.className='ascii-eye-canvas';this.canvas.setAttribute('aria-label','Анимированный глаз из символов');root.appendChild(this.canvas);
   this.button=this.doc.createElement('button');this.button.className='ascii-eye-toggle';this.button.textContent='+';this.button.setAttribute('aria-label','Открыть настройки');this.button.setAttribute('aria-expanded','false');root.appendChild(this.button);
   this.panel=this.doc.createElement('div');this.panel.className='ascii-eye-panel';this.panel.hidden=true;root.appendChild(this.panel);
-  this.button.onclick=()=>{this.panel.hidden=!this.panel.hidden;this.button.textContent=this.panel.hidden?'+':'−';this.button.setAttribute('aria-expanded',String(!this.panel.hidden));this.button.setAttribute('aria-label',this.panel.hidden?'Открыть настройки':'Закрыть настройки')};
+  this.button.onclick=()=>{this.panel.hidden=!this.panel.hidden;this.button.textContent=this.panel.hidden?'+':'−';this.button.setAttribute('aria-expanded',String(!this.panel.hidden));this.updateLanguage()};
   this.buildPanel();
+  this.updateLanguage();
   this.pointer=e=>{if(this.settings.mode!=='pointer')return; const win=this.root.ownerDocument.defaultView; this.target=gazeTarget(e.clientX,e.clientY,win.innerWidth,win.innerHeight);this.lastPointer=this.win.performance.now()};
   this.doc=root.ownerDocument;this.doc.addEventListener('pointermove',this.pointer,{passive:true});this.doc.addEventListener('pointerdown',this.pointer,{passive:true});
   this.visibility=()=>this.updateRunning();this.doc.addEventListener('visibilitychange',this.visibility);
@@ -46,8 +48,11 @@ class EyeDisplay {
   const blink=this.doc.createElement('label');blink.textContent='Моргание';const check=this.doc.createElement('input');this.controls.blink=check;check.type='checkbox';check.checked=this.settings.blink;check.onchange=()=>{this.settings.blink=check.checked;this.changed()};blink.appendChild(check);this.panel.appendChild(blink);
   const rainbow=this.doc.createElement('button');rainbow.textContent='Радуга глаза';rainbow.type='button';rainbow.onclick=()=>this.triggerRainbow();this.panel.appendChild(rainbow);
   const note=this.doc.createElement('div');note.className='ascii-eye-note';note.textContent='Указатель отслеживается только внутри окна. На сенсорном экране доступно касание; автономный режим работает без указателя.';this.panel.appendChild(note);
+  this.languageButton=this.doc.createElement('button');this.languageButton.type='button';this.languageButton.onclick=()=>{this.settings.language=this.settings.language==='ru'?'en':'ru';this.updateLanguage();this.changed()};this.panel.appendChild(this.languageButton);
+  this.translatable=[];const collect=node=>{if(!node)return;const first=node.firstChild;const text=first&&first.nodeType===3?first.nodeValue:node.textContent;if(Object.hasOwn(english,text))this.translatable.push({node,text,textNode:first&&first.nodeType===3?first:null});for(const child of node.children||[])collect(child)};collect(this.panel);
  }
- syncControls(){for(const [key,input] of Object.entries(this.controls)){if(input.type==='checkbox')input.checked=this.settings[key];else input.value=String(this.settings[key])}}
+ updateLanguage(){const lang=this.settings.language;for(const {node,text,textNode} of this.translatable){const value=translate(lang,text);if(textNode)textNode.nodeValue=value;else node.textContent=value}this.canvas.setAttribute('aria-label',translate(lang,'Анимированный глаз из символов'));this.button.setAttribute('aria-label',translate(lang,this.panel.hidden?'Открыть настройки':'Закрыть настройки'));this.languageButton.textContent=lang==='ru'?'ENG':'РУС';this.languageButton.setAttribute('aria-label',lang==='ru'?'Switch language to English':'Переключить язык на русский');this.languageButton.setAttribute('title',lang==='ru'?'Switch language to English':'Переключить язык на русский')}
+ syncControls(){for(const [key,input] of Object.entries(this.controls)){if(input.type==='checkbox')input.checked=this.settings[key];else input.value=String(this.settings[key])}this.updateLanguage()}
  changed(){this.settings=normalize(this.settings);this.onChange({...this.settings});if(this.running)this.draw()}
  triggerRainbow(){this.rainbowTime=this.time||0;this.rainbowStart=this.rainbowTime;this.rainbowLast=this.running&&this.win?this.win.performance.now():null}
  measure(){const rect=this.root.getBoundingClientRect();this.width=Math.max(1,rect.width);this.height=Math.max(1,rect.height);const dpr=Math.min(this.win.devicePixelRatio||1,2,Math.sqrt(4000000/(this.width*this.height)),16384/this.width,16384/this.height);this.canvas.width=Math.max(1,Math.round(this.width*dpr));this.canvas.height=Math.max(1,Math.round(this.height*dpr));this.ctx=this.canvas.getContext('2d');this.ctx.setTransform(this.canvas.width/this.width,0,0,this.canvas.height/this.height,0,0);this.needsMeasure=false}
