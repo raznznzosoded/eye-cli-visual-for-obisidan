@@ -5,7 +5,7 @@ const {EyeDisplay}=require('../src/view');
 
 function environment(width=300,height=600){
  const frames=new Map();let id=0, draws=0;
- const ctx={setTransform(){},fillRect(){draws++},fillText(){},createRadialGradient(){return {addColorStop(){}}}};
+ const ctx={setTransform(){},save(){},restore(){},translate(){},scale(){},fillRect(){draws++},fillText(){},createRadialGradient(){return {addColorStop(){}}}};
  const win={devicePixelRatio:1.5,innerWidth:1000,innerHeight:800,performance:{now:()=>0},requestAnimationFrame(fn){frames.set(++id,fn);return id},cancelAnimationFrame(n){frames.delete(n)}};
  class Observer{constructor(cb){this.cb=cb} observe(){} disconnect(){} }
  win.ResizeObserver=win.IntersectionObserver=Observer;
@@ -54,6 +54,13 @@ test('a failed save is handled and a later update can be persisted',async()=>{
 });
 test('unload flushes latest pending settings',async()=>{
  const {plugin}=pluginHarness();const writes=[];plugin.saveData=async s=>writes.push(s);await plugin.onload();plugin.updateSettings({density:111});await plugin.onunload();assert.equal(writes.length,1);assert.equal(writes[0].density,111);
+});
+test('new sliders update independently and survive persistence',async()=>{
+ const e=environment();let saved;const d=new EyeDisplay(e.root,{},s=>saved=s);
+ const labels=d.panel.children;const names=['Растяжение облаков','Видимость дальних облаков','Сила импульса','Локальное свечение','Глитч'];
+ const keys=['cloudStretch','farCloud','impact','localGlow','glitch'];
+ for(let i=0;i<names.length;i++){const label=labels.find(x=>x.textContent===names[i]);assert.ok(label);const input=label.children[0];input.value=String(i*20);input.oninput();for(let j=0;j<=i;j++)assert.equal(saved[keys[j]],j*20)}
+ const {plugin}=pluginHarness();let disk;plugin.saveData=async s=>disk=s;await plugin.onload();plugin.updateSettings(saved);await plugin.onunload();plugin.loadData=async()=>disk;await plugin.onload();for(let i=0;i<keys.length;i++)assert.equal(plugin.settings[keys[i]],i*20);await plugin.onunload();d.destroy();
 });
 test('closing and reopening the same view removes its root',async()=>{
  const e=environment();const harness=pluginHarness();const {plugin}=harness;plugin.saveData=async()=>{};await plugin.onload();const content=e.doc.createElement('div');content.createDiv=function(){const child=e.doc.createElement('div');child.remove=()=>{this.children=this.children.filter(x=>x!==child)};this.children.push(child);return child};

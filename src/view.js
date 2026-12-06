@@ -1,4 +1,4 @@
-const {presets,normalize,sample,hash,gazeTarget,blinkAt,fieldPoint,chooseGlyph}=require('./eye');
+const {presets,normalize,sample,hash,gazeTarget,blinkAt,fieldPoint,chooseGlyph,cloudCoordinates,farVisibility,impactWave,localHighlight,glitchOffset}=require('./eye');
 function rgb(hex){return [1,3,5].map(i=>parseInt(hex.slice(i,i+2),16))}
 function color(hex,light,alpha=1){const c=rgb(hex).map(v=>Math.round(v*Math.max(0,Math.min(1,light))));return `rgba(${c.join(',')},${alpha})`}
 function irisColor(base,highlight,light){const a=rgb(base),b=rgb(highlight),mix=Math.max(0,light-.42)*.8;return `rgb(${a.map((v,i)=>Math.round(v*(.45+light*.55)*(1-mix)+b[i]*mix)).join(',')})`}
@@ -21,12 +21,12 @@ class EyeDisplay {
  }
  buildPanel(){
   this.panel.innerHTML=''; const select=(title,key,opts)=>{const label=this.doc.createElement('label');label.textContent=title;const el=this.doc.createElement('select');for(const [v,t] of opts){const o=this.doc.createElement('option');o.value=v;o.textContent=t;el.appendChild(o)}el.value=this.settings[key];el.onchange=()=>{if(key==='preset')this.settings=normalize({...this.settings,...presets[el.value],preset:el.value});else this.settings=normalize({...this.settings,[key]:el.value});this.changed();this.buildPanel()};label.appendChild(el);this.panel.appendChild(label)};
-  select('Пресет','preset',[['blue','Голубой'],['crimson','Красный'],['dusk','Спокойный']]);
+  select('Пресет','preset',[['blue','Голубой'],['crimson','Красный'],['dusk','Спокойный'],['aurora','Аврора'],['ember','Угли'],['violet','Аметист'],['ocean','Океан'],['gold','Золото'],['rose','Роза'],['frost','Иней']]);
   select('Взгляд','mode',[['auto','Автономный'],['pointer','За указателем']]);
   select('Скорость','speed',[['slow','Медленная'],['medium','Средняя']]);
   for(const [key,title] of [['iris','Радужка'],['accent','Акцент'],['sclera','Белок'],['background','Фон']]){const label=this.doc.createElement('label');label.textContent=title;const input=this.doc.createElement('input');input.type='color';input.value=this.settings[key];input.oninput=()=>{this.settings[key]=input.value;this.changed()};label.appendChild(input);this.panel.appendChild(label)}
   const density=this.doc.createElement('label');density.textContent='Плотность символов';const range=this.doc.createElement('input');range.type='range';range.min='70';range.max='160';range.value=this.settings.density;range.oninput=()=>{this.settings.density=+range.value;this.changed()};density.appendChild(range);this.panel.appendChild(density);
-  for(const [key,title] of [['fieldDensity','Плотность окружения'],['fiberDensity','Плотность волокон'],['glow','Свечение']]){const label=this.doc.createElement('label');label.textContent=title;const input=this.doc.createElement('input');input.type='range';input.min='0';input.max='100';input.value=this.settings[key];input.oninput=()=>{this.settings[key]=+input.value;this.changed()};label.appendChild(input);this.panel.appendChild(label)}
+  for(const [key,title] of [['fieldDensity','Плотность окружения'],['fiberDensity','Плотность волокон'],['glow','Свечение'],['cloudStretch','Растяжение облаков'],['farCloud','Видимость дальних облаков'],['impact','Сила импульса'],['localGlow','Локальное свечение'],['glitch','Глитч']]){const label=this.doc.createElement('label');label.textContent=title;const input=this.doc.createElement('input');input.type='range';input.min='0';input.max='100';input.value=this.settings[key];input.oninput=()=>{this.settings[key]=+input.value;this.changed()};label.appendChild(input);this.panel.appendChild(label)}
   const blink=this.doc.createElement('label');blink.textContent='Моргание';const check=this.doc.createElement('input');check.type='checkbox';check.checked=this.settings.blink;check.onchange=()=>{this.settings.blink=check.checked;this.changed()};blink.appendChild(check);this.panel.appendChild(blink);
   const note=this.doc.createElement('div');note.className='ascii-eye-note';note.textContent='Указатель отслеживается только внутри окна. На сенсорном экране доступно касание; автономный режим работает без указателя.';this.panel.appendChild(note);
  }
@@ -42,16 +42,23 @@ class EyeDisplay {
  draw(){if(!this.running||!this.ctx)return;const ctx=this.ctx,w=this.width,h=this.height,s=this.settings;ctx.fillStyle=s.background;ctx.fillRect(0,0,w,h);
   const cols=s.density, cw=w/cols, font=Math.max(4,cw*1.52), rows=Math.max(1,Math.min(Math.ceil(h/(font*.9)),Math.floor(24000/cols))), ch=h/rows;ctx.font=`bold ${font}px monospace`;ctx.textBaseline='middle';
   const scale=Math.min(w*.49,h*.88),t=this.time||0, age=t-this.blinkStart;
-  const wave=s.blink&&this.blinkStart!==null&&age>=0&&age<1.6?Math.exp(-age*2)*Math.sin(age*10):0;
+  const wave=s.blink&&this.blinkStart!==null?impactWave(age,s.impact):0;
   // One soft light wash, then crisp glyphs; avoids per-glyph shadow cost.
   if(s.glow){const g=ctx.createRadialGradient(w*.49,h*.47,0,w*.49,h*.47,scale*1.35);g.addColorStop(0,color(s.iris,.50,s.glow/220));g.addColorStop(.55,color(s.accent,.35,s.glow/350));g.addColorStop(1,color(s.background,0,0));ctx.fillStyle=g;ctx.fillRect(0,0,w,h)}
-  for(let row=0;row<rows;row++){const py=(row+.5)*ch;for(let col=0;col<cols;col++){const px=(col+.5)*cw,baseX=(px-w/2)/scale,baseY=(py-h/2)/scale;const p=fieldPoint(baseX,baseY,wave,t),x=p.x,y=p.y;const n=hash(col,row), a=sample(x,y,this.pose,s);let shade,light,char;
-   if(a.region==='outside') {const cloud=Math.sin(x*7+y*9+t*.17)+Math.sin(x*15-y*7-t*.09)+Math.sin(y*21+x*3);const threshold=(s.fieldDensity/100)*Math.min(1,.30+Math.max(0,cloud)*.42); if(n>threshold)continue;const fleck=cloud>1.1&&n>threshold*.56;shade=fleck&&n>threshold*.85?s.sclera:n>threshold*.62?s.accent:s.iris;light=fleck?.65+Math.min(.35,cloud*.12):.22+Math.max(0,cloud)*.15+n*.16;char=chooseGlyph(Math.min(.98,.15+Math.max(0,cloud)*.3),Math.atan2(y,x),n);}
+  for(let row=0;row<rows;row++){let previous=null;const py=(row+.5)*ch,shift=glitchOffset(row,t,s.glitch),start=shift?Math.floor(hash(Math.floor(row/2),Math.floor(t*8)+9)*cols*.8):0;for(let col=0;col<cols;col++){const px=(col+.5)*cw,baseX=(px-w/2)/scale,baseY=(py-h/2)/scale;const p=fieldPoint(baseX,baseY,wave,t),x=p.x,y=p.y;const n=hash(col,row), a=sample(x,y,this.pose,s);let shade,light,char;
+   if(a.region==='outside') {const cp=cloudCoordinates(x,y,s.cloudStretch);const cloud=Math.sin(cp.x*7+cp.y*9+t*.17)+Math.sin(cp.x*15-cp.y*7-t*.09)+Math.sin(cp.y*21+cp.x*3);const threshold=(s.fieldDensity/100)*farVisibility(x,y,s.farCloud)*Math.min(1,.30+Math.max(0,cloud)*.42); if(n>threshold)continue;const fleck=cloud>1.1&&n>threshold*.56;shade=fleck&&n>threshold*.85?s.sclera:n>threshold*.62?s.accent:s.iris;light=fleck?.65+Math.min(.35,cloud*.12):.22+Math.max(0,cloud)*.15+n*.16;char=chooseGlyph(Math.min(.98,.15+Math.max(0,cloud)*.3),Math.atan2(y,x),n);}
    else if(a.region==='lid'){if(n>.75)continue;shade=s.iris;light=.15+a.light*.35;char=y<0?'_':'-';}
    else if(a.region==='pupil'){if(a.light<.09)continue;shade=s.sclera;light=a.light;char='*'}
    else if(a.region==='sclera'){shade=s.sclera;light=(.12+.88*a.light)*(.9+n*.1);char=a.light<.45?'.':n<.17?'.':n<.37?':':n<.58?'+':n<.77?'*':n<.9?'x':'-';}
    else {const angle=Math.atan2(y-this.pose.y*.1+.015,x-this.pose.x*.22-.035);shade=a.glint>.35?s.sclera:a.accent?s.accent:s.iris;light=(.32+.68*a.light)*(.96+n*.04);const tone=Math.max(0,Math.min(1,.22+a.light*(.50+s.fiberDensity/180)));const direction=Math.abs(Math.cos(angle))>.8?'-':Math.abs(Math.sin(angle))>.8?'|':Math.sin(angle)*Math.cos(angle)>0?'\\':'/';char=tone>.65?direction:chooseGlyph(tone,angle,.45);}
-   ctx.fillStyle=a.region==='iris'?irisColor(shade,s.sclera,light):color(shade,light);ctx.fillText(char,px,py);
+   const drawX=px+(shift&&col>=start&&col<start+cols*.18?shift*scale*.12:0),glyphColor=a.region==='iris'?irisColor(shade,s.sclera,light):color(shade,light);ctx.fillStyle=glyphColor;ctx.fillText(char,drawX,py);
+   const highlight=s.localGlow&&previous&&previous.col===col-1&&Math.abs(drawX-previous.x-cw)<.01&&previous.cloud===(a.region==='outside')?localHighlight(col,row,s.localGlow):0;
+   if(highlight){
+    // Elliptical, bounded falloff around two glyphs actually drawn this frame.
+    ctx.save();ctx.translate((previous.x+drawX)/2,py);ctx.scale(cw*3,ch*.8);
+    const g=ctx.createRadialGradient(0,0,0,0,0,1);g.addColorStop(0,color(shade,1,highlight*.36));g.addColorStop(.4,color(shade,1,highlight*.16));g.addColorStop(1,color(shade,1,0));ctx.fillStyle=g;ctx.fillRect(-1,-1,2,2);ctx.restore();
+    ctx.save();ctx.shadowColor=color(shade,1,highlight*.9);ctx.shadowBlur=cw*1.5;ctx.fillStyle=previous.color;ctx.fillText(previous.char,previous.x,py);ctx.fillStyle=glyphColor;ctx.fillText(char,drawX,py);ctx.restore();previous=null;
+   }else previous={col,x:drawX,char,color:glyphColor,cloud:a.region==='outside'};
   }}
  }
  destroy(){this.running=false;this.win.cancelAnimationFrame(this.raf);this.resize.disconnect();this.intersection.disconnect();this.doc.removeEventListener('visibilitychange',this.visibility);this.doc.removeEventListener('pointermove',this.pointer);this.doc.removeEventListener('pointerdown',this.pointer);this.root.innerHTML=''}

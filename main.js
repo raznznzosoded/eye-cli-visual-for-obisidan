@@ -9,9 +9,16 @@ var require_eye = __commonJS({
     var presets = {
       blue: { iris: "#29bfff", accent: "#3347ec", sclera: "#d4f5ff", background: "#020714" },
       crimson: { iris: "#d52a42", accent: "#51d9c6", sclera: "#f2d5ce", background: "#0b0307" },
-      dusk: { iris: "#9a8da8", accent: "#7e96b0", sclera: "#ded7d4", background: "#090a10" }
+      dusk: { iris: "#9a8da8", accent: "#7e96b0", sclera: "#ded7d4", background: "#090a10" },
+      aurora: { iris: "#4ed9b0", accent: "#805fe8", sclera: "#d5fff1", background: "#03130f" },
+      ember: { iris: "#ff873d", accent: "#d43c39", sclera: "#ffe5bf", background: "#160905" },
+      violet: { iris: "#ac78ff", accent: "#eb75c6", sclera: "#f5e1ff", background: "#10071a" },
+      ocean: { iris: "#248fba", accent: "#43dfd0", sclera: "#d3faf5", background: "#03101a" },
+      gold: { iris: "#e9bb55", accent: "#a8833d", sclera: "#fff1ca", background: "#141006" },
+      rose: { iris: "#f481a2", accent: "#a95582", sclera: "#ffe2ec", background: "#180912" },
+      frost: { iris: "#9bc9ef", accent: "#718bd7", sclera: "#f1f8ff", background: "#08101b" }
     };
-    var defaults = { preset: "blue", ...presets.blue, mode: "auto", speed: "slow", density: 150, fieldDensity: 58, fiberDensity: 70, glow: 35, blink: true };
+    var defaults = { preset: "blue", ...presets.blue, mode: "auto", speed: "slow", density: 150, fieldDensity: 58, fiberDensity: 70, glow: 35, cloudStretch: 0, farCloud: 100, impact: 100, localGlow: 0, glitch: 0, blink: true };
     var clamp = (n, a, b) => Math.max(a, Math.min(b, n));
     function normalize2(raw = {}) {
       if (!raw || typeof raw !== "object") raw = {};
@@ -21,7 +28,7 @@ var require_eye = __commonJS({
       if (["auto", "pointer"].includes(raw.mode)) result.mode = raw.mode;
       if (["slow", "medium"].includes(raw.speed)) result.speed = raw.speed;
       if (typeof raw.density === "number" && Number.isFinite(raw.density)) result.density = clamp(Math.round(raw.density), 70, 160);
-      for (const k of ["fieldDensity", "fiberDensity", "glow"]) if (typeof raw[k] === "number" && Number.isFinite(raw[k])) result[k] = clamp(Math.round(raw[k]), 0, 100);
+      for (const k of ["fieldDensity", "fiberDensity", "glow", "cloudStretch", "farCloud", "impact", "localGlow", "glitch"]) if (typeof raw[k] === "number" && Number.isFinite(raw[k])) result[k] = clamp(Math.round(raw[k]), 0, 100);
       if (typeof raw.blink === "boolean") result.blink = raw.blink;
       return result;
     }
@@ -35,6 +42,26 @@ var require_eye = __commonJS({
     function hash(x, y) {
       const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
       return n - Math.floor(n);
+    }
+    function cloudCoordinates(x, y, stretch) {
+      return { x: x / (1 + stretch / 100 * 2), y };
+    }
+    function farVisibility(x, y, amount) {
+      const r = Math.hypot(x, y), d = Math.max(0, r - 1);
+      return Math.exp(-d * d * (1 - amount / 100) * 0.65);
+    }
+    function impactWave(age, amount) {
+      return age >= 0 && age < 1.6 ? amount / 100 * Math.exp(-age * 2) * Math.sin(age * 10) : 0;
+    }
+    function localHighlight(col, row, amount) {
+      return hash(Math.floor(col / 2) + 197, row + 31) > 0.985 ? amount / 100 : 0;
+    }
+    function glitchOffset(row, t, amount) {
+      if (!amount) return 0;
+      const epoch = Math.floor(t * 8);
+      if (hash(epoch, 13) < 0.78) return 0;
+      const band = Math.floor(row / 2);
+      return hash(band, epoch + 73) > 0.95 ? (hash(band + 4, epoch) - 0.5) * amount / 100 : 0;
     }
     function sample(x, y, pose, s) {
       const arch = Math.sqrt(Math.max(0, 1 - (x / 0.96) ** 2));
@@ -83,14 +110,14 @@ var require_eye = __commonJS({
       if (tone < 0.82) return noise > 0.55 ? "X" : "x";
       return noise > 0.7 ? "*" : noise > 0.35 ? "#" : "%";
     }
-    module2.exports = { presets, defaults, normalize: normalize2, gazeTarget, blinkAt, sample, hash, clamp, fieldPoint, chooseGlyph };
+    module2.exports = { presets, defaults, normalize: normalize2, gazeTarget, blinkAt, sample, hash, clamp, fieldPoint, chooseGlyph, cloudCoordinates, farVisibility, impactWave, localHighlight, glitchOffset };
   }
 });
 
 // src/view.js
 var require_view = __commonJS({
   "src/view.js"(exports2, module2) {
-    var { presets, normalize: normalize2, sample, hash, gazeTarget, blinkAt, fieldPoint, chooseGlyph } = require_eye();
+    var { presets, normalize: normalize2, sample, hash, gazeTarget, blinkAt, fieldPoint, chooseGlyph, cloudCoordinates, farVisibility, impactWave, localHighlight, glitchOffset } = require_eye();
     function rgb(hex) {
       return [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
     }
@@ -190,7 +217,7 @@ var require_view = __commonJS({
           label.appendChild(el);
           this.panel.appendChild(label);
         };
-        select("\u041F\u0440\u0435\u0441\u0435\u0442", "preset", [["blue", "\u0413\u043E\u043B\u0443\u0431\u043E\u0439"], ["crimson", "\u041A\u0440\u0430\u0441\u043D\u044B\u0439"], ["dusk", "\u0421\u043F\u043E\u043A\u043E\u0439\u043D\u044B\u0439"]]);
+        select("\u041F\u0440\u0435\u0441\u0435\u0442", "preset", [["blue", "\u0413\u043E\u043B\u0443\u0431\u043E\u0439"], ["crimson", "\u041A\u0440\u0430\u0441\u043D\u044B\u0439"], ["dusk", "\u0421\u043F\u043E\u043A\u043E\u0439\u043D\u044B\u0439"], ["aurora", "\u0410\u0432\u0440\u043E\u0440\u0430"], ["ember", "\u0423\u0433\u043B\u0438"], ["violet", "\u0410\u043C\u0435\u0442\u0438\u0441\u0442"], ["ocean", "\u041E\u043A\u0435\u0430\u043D"], ["gold", "\u0417\u043E\u043B\u043E\u0442\u043E"], ["rose", "\u0420\u043E\u0437\u0430"], ["frost", "\u0418\u043D\u0435\u0439"]]);
         select("\u0412\u0437\u0433\u043B\u044F\u0434", "mode", [["auto", "\u0410\u0432\u0442\u043E\u043D\u043E\u043C\u043D\u044B\u0439"], ["pointer", "\u0417\u0430 \u0443\u043A\u0430\u0437\u0430\u0442\u0435\u043B\u0435\u043C"]]);
         select("\u0421\u043A\u043E\u0440\u043E\u0441\u0442\u044C", "speed", [["slow", "\u041C\u0435\u0434\u043B\u0435\u043D\u043D\u0430\u044F"], ["medium", "\u0421\u0440\u0435\u0434\u043D\u044F\u044F"]]);
         for (const [key, title] of [["iris", "\u0420\u0430\u0434\u0443\u0436\u043A\u0430"], ["accent", "\u0410\u043A\u0446\u0435\u043D\u0442"], ["sclera", "\u0411\u0435\u043B\u043E\u043A"], ["background", "\u0424\u043E\u043D"]]) {
@@ -219,7 +246,7 @@ var require_view = __commonJS({
         };
         density.appendChild(range);
         this.panel.appendChild(density);
-        for (const [key, title] of [["fieldDensity", "\u041F\u043B\u043E\u0442\u043D\u043E\u0441\u0442\u044C \u043E\u043A\u0440\u0443\u0436\u0435\u043D\u0438\u044F"], ["fiberDensity", "\u041F\u043B\u043E\u0442\u043D\u043E\u0441\u0442\u044C \u0432\u043E\u043B\u043E\u043A\u043E\u043D"], ["glow", "\u0421\u0432\u0435\u0447\u0435\u043D\u0438\u0435"]]) {
+        for (const [key, title] of [["fieldDensity", "\u041F\u043B\u043E\u0442\u043D\u043E\u0441\u0442\u044C \u043E\u043A\u0440\u0443\u0436\u0435\u043D\u0438\u044F"], ["fiberDensity", "\u041F\u043B\u043E\u0442\u043D\u043E\u0441\u0442\u044C \u0432\u043E\u043B\u043E\u043A\u043E\u043D"], ["glow", "\u0421\u0432\u0435\u0447\u0435\u043D\u0438\u0435"], ["cloudStretch", "\u0420\u0430\u0441\u0442\u044F\u0436\u0435\u043D\u0438\u0435 \u043E\u0431\u043B\u0430\u043A\u043E\u0432"], ["farCloud", "\u0412\u0438\u0434\u0438\u043C\u043E\u0441\u0442\u044C \u0434\u0430\u043B\u044C\u043D\u0438\u0445 \u043E\u0431\u043B\u0430\u043A\u043E\u0432"], ["impact", "\u0421\u0438\u043B\u0430 \u0438\u043C\u043F\u0443\u043B\u044C\u0441\u0430"], ["localGlow", "\u041B\u043E\u043A\u0430\u043B\u044C\u043D\u043E\u0435 \u0441\u0432\u0435\u0447\u0435\u043D\u0438\u0435"], ["glitch", "\u0413\u043B\u0438\u0442\u0447"]]) {
           const label = this.doc.createElement("label");
           label.textContent = title;
           const input = this.doc.createElement("input");
@@ -314,7 +341,7 @@ var require_view = __commonJS({
         ctx.font = `bold ${font}px monospace`;
         ctx.textBaseline = "middle";
         const scale = Math.min(w * 0.49, h * 0.88), t = this.time || 0, age = t - this.blinkStart;
-        const wave = s.blink && this.blinkStart !== null && age >= 0 && age < 1.6 ? Math.exp(-age * 2) * Math.sin(age * 10) : 0;
+        const wave = s.blink && this.blinkStart !== null ? impactWave(age, s.impact) : 0;
         if (s.glow) {
           const g = ctx.createRadialGradient(w * 0.49, h * 0.47, 0, w * 0.49, h * 0.47, scale * 1.35);
           g.addColorStop(0, color(s.iris, 0.5, s.glow / 220));
@@ -324,15 +351,17 @@ var require_view = __commonJS({
           ctx.fillRect(0, 0, w, h);
         }
         for (let row = 0; row < rows; row++) {
-          const py = (row + 0.5) * ch;
+          let previous = null;
+          const py = (row + 0.5) * ch, shift = glitchOffset(row, t, s.glitch), start = shift ? Math.floor(hash(Math.floor(row / 2), Math.floor(t * 8) + 9) * cols * 0.8) : 0;
           for (let col = 0; col < cols; col++) {
             const px = (col + 0.5) * cw, baseX = (px - w / 2) / scale, baseY = (py - h / 2) / scale;
             const p = fieldPoint(baseX, baseY, wave, t), x = p.x, y = p.y;
             const n = hash(col, row), a = sample(x, y, this.pose, s);
             let shade, light, char;
             if (a.region === "outside") {
-              const cloud = Math.sin(x * 7 + y * 9 + t * 0.17) + Math.sin(x * 15 - y * 7 - t * 0.09) + Math.sin(y * 21 + x * 3);
-              const threshold = s.fieldDensity / 100 * Math.min(1, 0.3 + Math.max(0, cloud) * 0.42);
+              const cp = cloudCoordinates(x, y, s.cloudStretch);
+              const cloud = Math.sin(cp.x * 7 + cp.y * 9 + t * 0.17) + Math.sin(cp.x * 15 - cp.y * 7 - t * 0.09) + Math.sin(cp.y * 21 + cp.x * 3);
+              const threshold = s.fieldDensity / 100 * farVisibility(x, y, s.farCloud) * Math.min(1, 0.3 + Math.max(0, cloud) * 0.42);
               if (n > threshold) continue;
               const fleck = cloud > 1.1 && n > threshold * 0.56;
               shade = fleck && n > threshold * 0.85 ? s.sclera : n > threshold * 0.62 ? s.accent : s.iris;
@@ -360,8 +389,31 @@ var require_view = __commonJS({
               const direction = Math.abs(Math.cos(angle)) > 0.8 ? "-" : Math.abs(Math.sin(angle)) > 0.8 ? "|" : Math.sin(angle) * Math.cos(angle) > 0 ? "\\" : "/";
               char = tone > 0.65 ? direction : chooseGlyph(tone, angle, 0.45);
             }
-            ctx.fillStyle = a.region === "iris" ? irisColor(shade, s.sclera, light) : color(shade, light);
-            ctx.fillText(char, px, py);
+            const drawX = px + (shift && col >= start && col < start + cols * 0.18 ? shift * scale * 0.12 : 0), glyphColor = a.region === "iris" ? irisColor(shade, s.sclera, light) : color(shade, light);
+            ctx.fillStyle = glyphColor;
+            ctx.fillText(char, drawX, py);
+            const highlight = s.localGlow && previous && previous.col === col - 1 && Math.abs(drawX - previous.x - cw) < 0.01 && previous.cloud === (a.region === "outside") ? localHighlight(col, row, s.localGlow) : 0;
+            if (highlight) {
+              ctx.save();
+              ctx.translate((previous.x + drawX) / 2, py);
+              ctx.scale(cw * 3, ch * 0.8);
+              const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+              g.addColorStop(0, color(shade, 1, highlight * 0.36));
+              g.addColorStop(0.4, color(shade, 1, highlight * 0.16));
+              g.addColorStop(1, color(shade, 1, 0));
+              ctx.fillStyle = g;
+              ctx.fillRect(-1, -1, 2, 2);
+              ctx.restore();
+              ctx.save();
+              ctx.shadowColor = color(shade, 1, highlight * 0.9);
+              ctx.shadowBlur = cw * 1.5;
+              ctx.fillStyle = previous.color;
+              ctx.fillText(previous.char, previous.x, py);
+              ctx.fillStyle = glyphColor;
+              ctx.fillText(char, drawX, py);
+              ctx.restore();
+              previous = null;
+            } else previous = { col, x: drawX, char, color: glyphColor, cloud: a.region === "outside" };
           }
         }
       }
