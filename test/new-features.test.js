@@ -30,7 +30,7 @@ test('rainbow changes iris rendering only and restores it at the end',()=>{
  const base=render(4,null),peak=render(4,0),flow=render(4,.4),end=render(8,0),baselineEnd=render(8,null);
  assert.ok(peak.some((m,i)=>m.color!==flow[i].color),'iris colors flow over time');
  assert.equal(base.length,peak.length);assert.ok(base.some((m,i)=>m.color!==peak[i].color));
- for(let i=0;i<base.length;i++){const m=base[i],region=sample((m.x-400)/392,(m.y-250)/392,{x:0,y:0,blink:0},normalize()).region;if(region!=='iris')assert.equal(m.color,peak[i].color)}
+ for(let i=0;i<base.length;i++){const m=base[i],scale=require('../src/eye').eyeScale(800,500,normalize()),region=sample((m.x-400)/scale,(m.y-250)/scale,{x:0,y:0,blink:0},normalize()).region;if(region!=='iris')assert.equal(m.color,peak[i].color)}
  assert.deepEqual(end,baselineEnd);
 });
 test('colored glitch submits valid colors to a strict canvas',()=>{

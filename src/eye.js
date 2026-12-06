@@ -10,7 +10,7 @@ const presets = {
  rose:{iris:'#f481a2',accent:'#a95582',sclera:'#ffe2ec',background:'#180912'},
  frost:{iris:'#9bc9ef',accent:'#718bd7',sclera:'#f1f8ff',background:'#08101b'}
 };
-const defaults={preset:'blue',...presets.blue,mode:'auto',speed:'slow',density:150,fieldDensity:58,fiberDensity:70,glow:35,cloudStretch:0,farCloud:100,impact:100,localGlow:0,glitch:0,colorGlitch:0,cornerSharpness:50,tension:0,eyeLength:50,leftCornerHeight:50,rightCornerHeight:50,blink:true,dirt:0,mapEnabled:false,mapSpeed:25,mapDirection:'left',mapVisibility:45,mapSoftness:50,lashes:25,browIntensity:0,browBlur:50,browScatter:50};
+const defaults={preset:'blue',...presets.blue,mode:'auto',speed:'slow',density:150,fieldDensity:58,fiberDensity:70,glow:35,cloudStretch:0,farCloud:100,impact:100,localGlow:0,glitch:0,colorGlitch:0,cornerSharpness:50,cornerPoints:0,tension:0,eyeLength:50,leftCornerHeight:50,rightCornerHeight:50,blink:true,dirt:0,mapEnabled:false,mapSpeed:25,mapDirection:'left',mapVisibility:45,mapSoftness:50,blackBackground:false,rainEnabled:false,rainSpeed:50,rainDensity:45,rainVisibility:50,lashes:25,browIntensity:0,browBlur:50,browScatter:50};
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 function normalize(raw={}) {
  if (!raw || typeof raw!=='object') raw={};
@@ -20,17 +20,21 @@ function normalize(raw={}) {
  if(['auto','pointer'].includes(raw.mode)) result.mode=raw.mode;
  if(['slow','medium'].includes(raw.speed)) result.speed=raw.speed;
  if(typeof raw.density==='number' && Number.isFinite(raw.density)) result.density=clamp(Math.round(raw.density),70,160);
- for(const k of ['fieldDensity','fiberDensity','glow','cloudStretch','farCloud','impact','localGlow','cornerSharpness','tension','eyeLength','leftCornerHeight','rightCornerHeight','dirt','mapSpeed','mapVisibility','mapSoftness','lashes','browIntensity','browBlur','browScatter']) if(typeof raw[k]==='number'&&Number.isFinite(raw[k])) result[k]=clamp(Math.round(raw[k]),0,100);
+ for(const k of ['fieldDensity','fiberDensity','glow','cloudStretch','farCloud','impact','localGlow','cornerSharpness','cornerPoints','tension','eyeLength','leftCornerHeight','rightCornerHeight','dirt','mapSpeed','mapVisibility','mapSoftness','rainSpeed','rainDensity','rainVisibility','lashes','browIntensity','browBlur','browScatter']) if(typeof raw[k]==='number'&&Number.isFinite(raw[k])) result[k]=clamp(Math.round(raw[k]),0,100);
  for(const k of ['glitch','colorGlitch']) if(typeof raw[k]==='number'&&Number.isFinite(raw[k])) result[k]=clamp(Math.round(raw[k]),0,200);
  if(!(typeof raw.tension==='number'&&Number.isFinite(raw.tension))&&raw.mood==='tense') result.tension=100;
  if(typeof raw.blink==='boolean') result.blink=raw.blink;
  if(typeof raw.mapEnabled==='boolean') result.mapEnabled=raw.mapEnabled;
+ if(typeof raw.rainEnabled==='boolean') result.rainEnabled=raw.rainEnabled;
+ if(typeof raw.blackBackground==='boolean') result.blackBackground=raw.blackBackground;
  if(['left','right','up','down'].includes(raw.mapDirection)) result.mapDirection=raw.mapDirection;
  return result;
 }
 function gazeTarget(x,y,w,h){return {x:clamp((x/Math.max(1,w))*2-1,-1,1),y:clamp((y/Math.max(1,h))*2-1,-1,1)}}
 function blinkAt(t){if(t<0||t>.24)return 0;return Math.sin(Math.PI*t/.24)**0.7}
 function hash(x,y){const n=Math.sin(x*127.1+y*311.7)*43758.5453;return n-Math.floor(n)}
+// Analytic streams: no frame buffers or accumulated state, bounded work per cell.
+function rainGlyph(col,row,time,rows,density,phase=time*8.5){if(!density||hash(col,901)>=density/100)return null;const length=5+Math.floor(hash(col,902)*9),period=Math.max(1,rows)+2*length+8,rate=.65+hash(col,903)*.7,head=((Math.floor(phase*rate+hash(col,904)*period)%period)+period)%period-length;const age=head-row;if(age<0||age>=length)return null;const chars='0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ:;+=*';return {char:chars[Math.floor(hash(col*73+row,Math.floor(time*2)+905)*chars.length)],light:age===0?1:.15+.65*(1-age/length)};}
 function cloudCoordinates(x,y,stretch){return {x:x/(1+stretch/100*2),y}}
 function farVisibility(x,y,amount){const r=Math.hypot(x,y),d=Math.max(0,r-1);return Math.exp(-d*d*(1-amount/100)*.65)}
 function impactWave(age,amount){return age>=0&&age<1.6?amount/100*Math.exp(-age*2)*Math.sin(age*10):0}
@@ -40,7 +44,7 @@ function rainbowEnvelope(progress){return progress>0&&progress<1?4*progress*(1-p
 function mapOffset(time,speed,direction){const d=time*speed*.0008;if(!d)return {x:0,y:0};return {x:direction==='left'?-d:direction==='right'?d:0,y:direction==='up'?-d:direction==='down'?d:0}}
 function mapField(x,y,softness){const warpX=x+.33*Math.sin(y*1.3)+.18*Math.sin(y*3.1+x),warpY=y+.28*Math.sin(x*1.1)+.14*Math.sin(x*2.7-y);const a=Math.sin(warpX*2.3)+Math.sin(warpY*2.5)+.6*Math.sin(warpX*2.1+warpY*1.7);const edge=Math.abs(a-.25);return Math.max(0,1-edge/(.20+softness/100*.65))}
 function dirtGlyph(col,row,amount){if(!amount)return null;const tx=Math.floor(col/12),ty=Math.floor(row/6),x=col-tx*12,y=row-ty*6;const seed=hash(tx+507,ty+911);if(seed>=amount/100*.24)return null;const size=hash(tx+4,ty+8)<.5?1+Math.floor(hash(tx+2,ty+7)*2):5+Math.floor(hash(tx+8,ty+4)*4);if(x>=4||y>=2||y*4+x>=size)return null;return ['.',':','+','x'][Math.floor(hash(tx*5+x,ty*5+y)*4)]}
-function eyeScale(w,h,s){const width=.96+(s.eyeLength-50)*.004,extreme=Math.max(Math.abs(s.leftCornerHeight-50),Math.abs(s.rightCornerHeight-50))/50;let scale=Math.min(w*.49/Math.max(1,width),h*(.88-.28*extreme));if(s.lashes){let top=0;for(let i=0;i<=200;i++){const x=width*(-1+2*i/200);top=Math.max(top,-upperEdge(x,{blink:0},s)+s.lashes*.0018)}scale=Math.min(scale,h*.45/(top+.075))}if(s.browIntensity){let top=0;for(let i=0;i<=200;i++){const x=width*(-.84+1.68*i/200),nx=x/width;top=Math.max(top,-upperEdge(x,{blink:0},s)+.14+.035*(1-nx*nx)+.025+s.browScatter*.001+.008+s.browBlur*.0005)}scale=Math.min(scale,h*.45/(top+.075))}return scale}
+function eyeScale(w,h,s){const width=.96+(s.eyeLength-50)*.004,extreme=Math.max(Math.abs(s.leftCornerHeight-50),Math.abs(s.rightCornerHeight-50))/50;let scale=Math.min(w*.49/Math.max(1,width+.3),h*(.88-.28*extreme));if(s.lashes){let top=0;for(let i=0;i<=200;i++){const x=width*(-1+2*i/200);top=Math.max(top,-upperEdge(x,{blink:0},s)+s.lashes*.0018)}scale=Math.min(scale,h*.45/(top+.075))}if(s.browIntensity){let top=0;for(let i=0;i<=200;i++){const x=width*(-.84+1.68*i/200),nx=x/width;top=Math.max(top,-upperEdge(x,{blink:0},s)+.14+.035*(1-nx*nx)+.025+s.browScatter*.001+.008+s.browBlur*.0005)}scale=Math.min(scale,h*.45/(top+.075))}return scale}
 function upperEdge(x,pose,s){const width=.96+((s.eyeLength??50)-50)*.004,nx=x/width,arch=Math.max(0,1-nx*nx)**(.25+(s.cornerSharpness??50)*.005),t=(s.tension??0)/100,left=((s.leftCornerHeight??50)-50)*-.003,right=((s.rightCornerHeight??50)-50)*-.003;return -.025+.08*x+.025*Math.sin(x*4)+left*(1-nx)/2+right*(1+nx)/2-((.39+.045*x)*(1-t)+(.12-.035*nx)*t)*arch*(1-pose.blink)}
 function browField(x,y,pose,s){const width=.96+(s.eyeLength-50)*.004,nx=x/width;if(Math.abs(nx)>.84||!s.browIntensity)return 0;const scatter=s.browScatter/100,center=upperEdge(x,pose,s)-.14-.035*(1-nx*nx),spread=.025+scatter*.10,blur=.008+s.browBlur*.0005,dist=Math.abs(y-center),edge=clamp((spread+blur-dist)/blur,0,1);return s.browIntensity/100*edge*Math.max(0,1-nx*nx)*(.85-.25*scatter)}
 function sample(x,y,pose,s){
@@ -50,9 +54,15 @@ function sample(x,y,pose,s){
  const t=(s.tension??0)/100, aperture=1-pose.blink;
  const left=((s.leftCornerHeight??50)-50)*-.003, right=((s.rightCornerHeight??50)-50)*-.003;
  const center=-0.025+0.08*x+.025*Math.sin(x*4)+left*(1-nx)/2+right*(1+nx)/2;
- const upper=center-((.39+.045*x)*(1-t)+(.12-.035*nx)*t)*arch*aperture;
- const lower=center+((.33-.025*x)*(1-t)+(.30-.055*nx)*t)*arch*aperture;
- if(Math.abs(x)>=width || y<upper || y>lower) {
+ let upper=center-((.39+.045*x)*(1-t)+(.12-.035*nx)*t)*arch*aperture;
+ let lower=center+((.33-.025*x)*(1-t)+(.30-.055*nx)*t)*arch*aperture;
+ const baseInside=Math.abs(x)<width&&y>=upper&&y<=lower;
+ // A triangular wedge overlaps each original corner; increasing its tip distance
+ // only enlarges the union, never changes the original almond or iris.
+ const extension=(s.cornerPoints??0)*.003, side=Math.sign(x)||1, root=side*width*.82, tip=width+extension;
+ let wedge=false;
+ if(extension>0&&Math.abs(x)>=Math.abs(root)&&Math.abs(x)<tip){const u=(Math.abs(x)-Math.abs(root))/(tip-Math.abs(root));const rootNx=root/width,rootArch=Math.max(0,1-rootNx*rootNx)**(.25+(s.cornerSharpness??50)*.005);const rootCenter=-.025+.08*root+.025*Math.sin(root*4)+left*(1-rootNx)/2+right*(1+rootNx)/2;const tipX=side*width,cornerCenter=-.025+.08*tipX+.025*Math.sin(tipX*4)+(side<0?left:right);const mid=rootCenter+(cornerCenter-rootCenter)*(Math.abs(x)-Math.abs(root))/(width-Math.abs(root));const top=mid-((.39+.045*root)*(1-t)+(.12-.035*rootNx)*t)*rootArch*aperture*(1-u),bottom=mid+((.33-.025*root)*(1-t)+(.30-.055*rootNx)*t)*rootArch*aperture*(1-u);wedge=y>=top&&y<=bottom;if(wedge&&!baseInside){upper=top;lower=bottom}}
+ if(!baseInside&&!wedge) {
   const distance=y<upper?upper-y:y-lower;
   const upperLid=y<upper, thickness=.065;
   const length=(s.lashes??0)/100*.18, spacing=.085, rootX=Math.round(x/spacing)*spacing, dx=x-rootX;
@@ -80,4 +90,4 @@ function sample(x,y,pose,s){
 function fieldPoint(x,y,wave,t){if(!wave)return {x,y};const r=Math.hypot(x,y)+.01;const d=clamp(wave,-1,1)*.075*Math.sin(r*8-t*5)*Math.exp(-r*.7);return {x:x+x/r*d,y:y+y/r*d};}
 // Select sparse marks by tone and directional strokes by structure.
 function chooseGlyph(tone,angle,noise){if(tone<.16)return '.';if(tone<.28)return Math.abs(Math.cos(angle))>.55?'-':'_';if(tone<.4)return noise>.5?':':'.';if(tone<.52)return noise>.55?'+':':';if(tone<.68)return noise>.55?'x':'+';if(tone<.82)return noise>.55?'X':'x';return noise>.7?'*':noise>.35?'#':'%';}
-module.exports={presets,defaults,normalize,gazeTarget,blinkAt,sample,hash,clamp,fieldPoint,chooseGlyph,cloudCoordinates,farVisibility,impactWave,localHighlight,glitchOffset,rainbowEnvelope,mapOffset,mapField,dirtGlyph,eyeScale,browField};
+module.exports={presets,defaults,normalize,gazeTarget,blinkAt,sample,hash,clamp,fieldPoint,chooseGlyph,cloudCoordinates,farVisibility,impactWave,localHighlight,glitchOffset,rainbowEnvelope,mapOffset,mapField,dirtGlyph,eyeScale,browField,rainGlyph};

@@ -18,7 +18,7 @@ var require_eye = __commonJS({
       rose: { iris: "#f481a2", accent: "#a95582", sclera: "#ffe2ec", background: "#180912" },
       frost: { iris: "#9bc9ef", accent: "#718bd7", sclera: "#f1f8ff", background: "#08101b" }
     };
-    var defaults = { preset: "blue", ...presets.blue, mode: "auto", speed: "slow", density: 150, fieldDensity: 58, fiberDensity: 70, glow: 35, cloudStretch: 0, farCloud: 100, impact: 100, localGlow: 0, glitch: 0, colorGlitch: 0, cornerSharpness: 50, tension: 0, eyeLength: 50, leftCornerHeight: 50, rightCornerHeight: 50, blink: true, dirt: 0, mapEnabled: false, mapSpeed: 25, mapDirection: "left", mapVisibility: 45, mapSoftness: 50, lashes: 25, browIntensity: 0, browBlur: 50, browScatter: 50 };
+    var defaults = { preset: "blue", ...presets.blue, mode: "auto", speed: "slow", density: 150, fieldDensity: 58, fiberDensity: 70, glow: 35, cloudStretch: 0, farCloud: 100, impact: 100, localGlow: 0, glitch: 0, colorGlitch: 0, cornerSharpness: 50, cornerPoints: 0, tension: 0, eyeLength: 50, leftCornerHeight: 50, rightCornerHeight: 50, blink: true, dirt: 0, mapEnabled: false, mapSpeed: 25, mapDirection: "left", mapVisibility: 45, mapSoftness: 50, blackBackground: false, rainEnabled: false, rainSpeed: 50, rainDensity: 45, rainVisibility: 50, lashes: 25, browIntensity: 0, browBlur: 50, browScatter: 50 };
     var clamp = (n, a, b) => Math.max(a, Math.min(b, n));
     function normalize2(raw = {}) {
       if (!raw || typeof raw !== "object") raw = {};
@@ -28,11 +28,13 @@ var require_eye = __commonJS({
       if (["auto", "pointer"].includes(raw.mode)) result.mode = raw.mode;
       if (["slow", "medium"].includes(raw.speed)) result.speed = raw.speed;
       if (typeof raw.density === "number" && Number.isFinite(raw.density)) result.density = clamp(Math.round(raw.density), 70, 160);
-      for (const k of ["fieldDensity", "fiberDensity", "glow", "cloudStretch", "farCloud", "impact", "localGlow", "cornerSharpness", "tension", "eyeLength", "leftCornerHeight", "rightCornerHeight", "dirt", "mapSpeed", "mapVisibility", "mapSoftness", "lashes", "browIntensity", "browBlur", "browScatter"]) if (typeof raw[k] === "number" && Number.isFinite(raw[k])) result[k] = clamp(Math.round(raw[k]), 0, 100);
+      for (const k of ["fieldDensity", "fiberDensity", "glow", "cloudStretch", "farCloud", "impact", "localGlow", "cornerSharpness", "cornerPoints", "tension", "eyeLength", "leftCornerHeight", "rightCornerHeight", "dirt", "mapSpeed", "mapVisibility", "mapSoftness", "rainSpeed", "rainDensity", "rainVisibility", "lashes", "browIntensity", "browBlur", "browScatter"]) if (typeof raw[k] === "number" && Number.isFinite(raw[k])) result[k] = clamp(Math.round(raw[k]), 0, 100);
       for (const k of ["glitch", "colorGlitch"]) if (typeof raw[k] === "number" && Number.isFinite(raw[k])) result[k] = clamp(Math.round(raw[k]), 0, 200);
       if (!(typeof raw.tension === "number" && Number.isFinite(raw.tension)) && raw.mood === "tense") result.tension = 100;
       if (typeof raw.blink === "boolean") result.blink = raw.blink;
       if (typeof raw.mapEnabled === "boolean") result.mapEnabled = raw.mapEnabled;
+      if (typeof raw.rainEnabled === "boolean") result.rainEnabled = raw.rainEnabled;
+      if (typeof raw.blackBackground === "boolean") result.blackBackground = raw.blackBackground;
       if (["left", "right", "up", "down"].includes(raw.mapDirection)) result.mapDirection = raw.mapDirection;
       return result;
     }
@@ -46,6 +48,14 @@ var require_eye = __commonJS({
     function hash(x, y) {
       const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
       return n - Math.floor(n);
+    }
+    function rainGlyph(col, row, time, rows, density, phase = time * 8.5) {
+      if (!density || hash(col, 901) >= density / 100) return null;
+      const length = 5 + Math.floor(hash(col, 902) * 9), period = Math.max(1, rows) + 2 * length + 8, rate = 0.65 + hash(col, 903) * 0.7, head = (Math.floor(phase * rate + hash(col, 904) * period) % period + period) % period - length;
+      const age = head - row;
+      if (age < 0 || age >= length) return null;
+      const chars = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ:;+=*";
+      return { char: chars[Math.floor(hash(col * 73 + row, Math.floor(time * 2) + 905) * chars.length)], light: age === 0 ? 1 : 0.15 + 0.65 * (1 - age / length) };
     }
     function cloudCoordinates(x, y, stretch) {
       return { x: x / (1 + stretch / 100 * 2), y };
@@ -92,7 +102,7 @@ var require_eye = __commonJS({
     }
     function eyeScale(w, h, s) {
       const width = 0.96 + (s.eyeLength - 50) * 4e-3, extreme = Math.max(Math.abs(s.leftCornerHeight - 50), Math.abs(s.rightCornerHeight - 50)) / 50;
-      let scale = Math.min(w * 0.49 / Math.max(1, width), h * (0.88 - 0.28 * extreme));
+      let scale = Math.min(w * 0.49 / Math.max(1, width + 0.3), h * (0.88 - 0.28 * extreme));
       if (s.lashes) {
         let top = 0;
         for (let i = 0; i <= 200; i++) {
@@ -127,9 +137,25 @@ var require_eye = __commonJS({
       const t = (s.tension ?? 0) / 100, aperture = 1 - pose.blink;
       const left = ((s.leftCornerHeight ?? 50) - 50) * -3e-3, right = ((s.rightCornerHeight ?? 50) - 50) * -3e-3;
       const center = -0.025 + 0.08 * x + 0.025 * Math.sin(x * 4) + left * (1 - nx) / 2 + right * (1 + nx) / 2;
-      const upper = center - ((0.39 + 0.045 * x) * (1 - t) + (0.12 - 0.035 * nx) * t) * arch * aperture;
-      const lower = center + ((0.33 - 0.025 * x) * (1 - t) + (0.3 - 0.055 * nx) * t) * arch * aperture;
-      if (Math.abs(x) >= width || y < upper || y > lower) {
+      let upper = center - ((0.39 + 0.045 * x) * (1 - t) + (0.12 - 0.035 * nx) * t) * arch * aperture;
+      let lower = center + ((0.33 - 0.025 * x) * (1 - t) + (0.3 - 0.055 * nx) * t) * arch * aperture;
+      const baseInside = Math.abs(x) < width && y >= upper && y <= lower;
+      const extension = (s.cornerPoints ?? 0) * 3e-3, side = Math.sign(x) || 1, root = side * width * 0.82, tip = width + extension;
+      let wedge = false;
+      if (extension > 0 && Math.abs(x) >= Math.abs(root) && Math.abs(x) < tip) {
+        const u = (Math.abs(x) - Math.abs(root)) / (tip - Math.abs(root));
+        const rootNx = root / width, rootArch = Math.max(0, 1 - rootNx * rootNx) ** (0.25 + (s.cornerSharpness ?? 50) * 5e-3);
+        const rootCenter = -0.025 + 0.08 * root + 0.025 * Math.sin(root * 4) + left * (1 - rootNx) / 2 + right * (1 + rootNx) / 2;
+        const tipX = side * width, cornerCenter = -0.025 + 0.08 * tipX + 0.025 * Math.sin(tipX * 4) + (side < 0 ? left : right);
+        const mid = rootCenter + (cornerCenter - rootCenter) * (Math.abs(x) - Math.abs(root)) / (width - Math.abs(root));
+        const top = mid - ((0.39 + 0.045 * root) * (1 - t) + (0.12 - 0.035 * rootNx) * t) * rootArch * aperture * (1 - u), bottom = mid + ((0.33 - 0.025 * root) * (1 - t) + (0.3 - 0.055 * rootNx) * t) * rootArch * aperture * (1 - u);
+        wedge = y >= top && y <= bottom;
+        if (wedge && !baseInside) {
+          upper = top;
+          lower = bottom;
+        }
+      }
+      if (!baseInside && !wedge) {
         const distance = y < upper ? upper - y : y - lower;
         const upperLid = y < upper, thickness = 0.065;
         const length = (s.lashes ?? 0) / 100 * 0.18, spacing = 0.085, rootX = Math.round(x / spacing) * spacing, dx2 = x - rootX;
@@ -174,14 +200,14 @@ var require_eye = __commonJS({
       if (tone < 0.82) return noise > 0.55 ? "X" : "x";
       return noise > 0.7 ? "*" : noise > 0.35 ? "#" : "%";
     }
-    module2.exports = { presets, defaults, normalize: normalize2, gazeTarget, blinkAt, sample, hash, clamp, fieldPoint, chooseGlyph, cloudCoordinates, farVisibility, impactWave, localHighlight, glitchOffset, rainbowEnvelope, mapOffset, mapField, dirtGlyph, eyeScale, browField };
+    module2.exports = { presets, defaults, normalize: normalize2, gazeTarget, blinkAt, sample, hash, clamp, fieldPoint, chooseGlyph, cloudCoordinates, farVisibility, impactWave, localHighlight, glitchOffset, rainbowEnvelope, mapOffset, mapField, dirtGlyph, eyeScale, browField, rainGlyph };
   }
 });
 
 // src/view.js
 var require_view = __commonJS({
   "src/view.js"(exports2, module2) {
-    var { presets, normalize: normalize2, sample, hash, gazeTarget, blinkAt, fieldPoint, chooseGlyph, cloudCoordinates, farVisibility, impactWave, localHighlight, glitchOffset, rainbowEnvelope, mapOffset, mapField, dirtGlyph, eyeScale, browField } = require_eye();
+    var { presets, normalize: normalize2, sample, hash, gazeTarget, blinkAt, fieldPoint, chooseGlyph, cloudCoordinates, farVisibility, impactWave, localHighlight, glitchOffset, rainbowEnvelope, mapOffset, mapField, dirtGlyph, eyeScale, browField, rainGlyph } = require_eye();
     function clearOfEye(x, y, width, height, pose, s, wave, t) {
       for (let dx = -width; dx <= width + 1e-6; dx += width || 1) for (let dy = -height; dy <= height + 1e-6; dy += height || 1) {
         const p = fieldPoint(x + dx, y + dy, wave, t);
@@ -363,7 +389,7 @@ var require_view = __commonJS({
         const geometry = this.doc.createElement("details"), summary = this.doc.createElement("summary");
         summary.textContent = "\u0424\u043E\u0440\u043C\u0430 \u0433\u043B\u0430\u0437\u0430";
         geometry.appendChild(summary);
-        for (const [key, title] of [["eyeLength", "\u0414\u043B\u0438\u043D\u0430 \u0433\u043B\u0430\u0437\u0430"], ["leftCornerHeight", "\u0412\u044B\u0441\u043E\u0442\u0430 \u043B\u0435\u0432\u043E\u0433\u043E \u0443\u0433\u043E\u043B\u043A\u0430"], ["rightCornerHeight", "\u0412\u044B\u0441\u043E\u0442\u0430 \u043F\u0440\u0430\u0432\u043E\u0433\u043E \u0443\u0433\u043E\u043B\u043A\u0430"]]) slider(geometry, key, title);
+        for (const [key, title] of [["cornerPoints", "\u0417\u0430\u043E\u0441\u0442\u0440\u0451\u043D\u043D\u043E\u0441\u0442\u044C \u0443\u0433\u043E\u043B\u043A\u043E\u0432"], ["eyeLength", "\u0414\u043B\u0438\u043D\u0430 \u0433\u043B\u0430\u0437\u0430"], ["leftCornerHeight", "\u0412\u044B\u0441\u043E\u0442\u0430 \u043B\u0435\u0432\u043E\u0433\u043E \u0443\u0433\u043E\u043B\u043A\u0430"], ["rightCornerHeight", "\u0412\u044B\u0441\u043E\u0442\u0430 \u043F\u0440\u0430\u0432\u043E\u0433\u043E \u0443\u0433\u043E\u043B\u043A\u0430"]]) slider(geometry, key, title);
         this.panel.appendChild(geometry);
         slider(geometry, "lashes", "\u0420\u0435\u0441\u043D\u0438\u0446\u044B");
         for (const [key, title] of [["browIntensity", "\u0411\u0440\u043E\u0432\u044C: \u0432\u0438\u0434\u0438\u043C\u043E\u0441\u0442\u044C"], ["browBlur", "\u0411\u0440\u043E\u0432\u044C: \u043C\u044F\u0433\u043A\u043E\u0441\u0442\u044C"], ["browScatter", "\u0411\u0440\u043E\u0432\u044C: \u0440\u0430\u0441\u0441\u0435\u044F\u043D\u043D\u043E\u0441\u0442\u044C"]]) slider(geometry, key, title);
@@ -372,7 +398,30 @@ var require_view = __commonJS({
         background.appendChild(backgroundSummary);
         this.panel.appendChild(background);
         for (const key of ["background", "fieldDensity", "cloudStretch", "farCloud"]) background.appendChild(this.controls[key].parentElement);
+        const blackLabel = this.doc.createElement("label"), blackCheck = this.doc.createElement("input");
+        blackLabel.textContent = "\u0412\u0441\u0435\u0433\u0434\u0430 \u0447\u0451\u0440\u043D\u044B\u0439 \u0444\u043E\u043D";
+        blackCheck.type = "checkbox";
+        blackCheck.checked = this.settings.blackBackground;
+        this.controls.blackBackground = blackCheck;
+        blackCheck.onchange = () => {
+          this.settings.blackBackground = blackCheck.checked;
+          this.changed();
+        };
+        blackLabel.appendChild(blackCheck);
+        background.appendChild(blackLabel);
         slider(background, "dirt", "\u0413\u0440\u044F\u0437\u044C");
+        const rainLabel = this.doc.createElement("label"), rainCheck = this.doc.createElement("input");
+        rainLabel.textContent = "\u0421\u0438\u043C\u0432\u043E\u043B\u044C\u043D\u044B\u0439 \u0434\u043E\u0436\u0434\u044C";
+        rainCheck.type = "checkbox";
+        rainCheck.checked = this.settings.rainEnabled;
+        this.controls.rainEnabled = rainCheck;
+        rainCheck.onchange = () => {
+          this.settings.rainEnabled = rainCheck.checked;
+          this.changed();
+        };
+        rainLabel.appendChild(rainCheck);
+        background.appendChild(rainLabel);
+        for (const [key, title] of [["rainVisibility", "\u0412\u0438\u0434\u0438\u043C\u043E\u0441\u0442\u044C \u0434\u043E\u0436\u0434\u044F"], ["rainSpeed", "\u0421\u043A\u043E\u0440\u043E\u0441\u0442\u044C \u0434\u043E\u0436\u0434\u044F"], ["rainDensity", "\u041F\u043B\u043E\u0442\u043D\u043E\u0441\u0442\u044C \u0434\u043E\u0436\u0434\u044F"]]) slider(background, key, title);
         const mapLabel = this.doc.createElement("label"), mapCheck = this.doc.createElement("input");
         mapLabel.textContent = "\u041E\u0431\u043B\u0430\u0447\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430";
         mapCheck.type = "checkbox";
@@ -459,9 +508,11 @@ var require_view = __commonJS({
           return;
         }
         this.lastFrame = ms;
-        const dt = this.last !== null ? Math.min((ms - this.last) / 1e3, 0.08) : 0;
+        const elapsed = this.last !== null ? Math.max(0, (ms - this.last) / 1e3) : 0, dt = Math.min(elapsed, 0.08);
         this.last = ms;
         this.time = (this.time || 0) + dt;
+        this.rainTime = (this.rainTime || 0) + elapsed;
+        this.rainPhase = (this.rainPhase || 0) + elapsed * (2 + this.settings.rainSpeed * 0.13);
         const t = this.time;
         const movement = mapOffset(dt, this.settings.mapSpeed, this.settings.mapDirection);
         this.mapPosition ??= { x: 0, y: 0 };
@@ -489,7 +540,7 @@ var require_view = __commonJS({
       draw() {
         if (!this.running || !this.ctx) return;
         const ctx = this.ctx, w = this.width, h = this.height, s = this.settings;
-        ctx.fillStyle = s.background;
+        ctx.fillStyle = s.blackBackground ? "#000000" : s.background;
         ctx.fillRect(0, 0, w, h);
         const cols = s.density, cw = w / cols, font = Math.max(4, cw * 1.52), rows = Math.max(1, Math.min(Math.ceil(h / (font * 0.9)), Math.floor(24e3 / cols))), ch = h / rows;
         ctx.font = `bold ${font}px monospace`;
@@ -499,6 +550,16 @@ var require_view = __commonJS({
         const wave = s.blink && this.blinkStart !== null ? impactWave(age, s.impact) : 0, rainbow = rainbowEnvelope(progress);
         const rainbowPhase = 4 * (3 * progress * progress - 2 * progress * progress * progress);
         if (this.rainbowStart != null && progress >= 1) this.rainbowStart = null;
+        if (s.rainEnabled && s.rainVisibility && s.rainDensity) {
+          for (let col = 0; col < cols; col++) for (let row = 0; row < rows; row++) {
+            const drop = rainGlyph(col, row, this.rainTime || 0, rows, s.rainDensity, this.rainPhase || 0);
+            if (!drop) continue;
+            const px = (col + 0.5) * cw, py = (row + 0.5) * ch;
+            if (!clearOfEye((px - w / 2 + cw * 0.5) / scale, (py - h / 2) / scale, cw * 0.65 / scale, font * 0.6 / scale, this.pose, s, wave, t)) continue;
+            ctx.fillStyle = color(drop.light === 1 ? s.sclera : s.iris, drop.light, s.rainVisibility / 100);
+            ctx.fillText(drop.char, px, py);
+          }
+        }
         if (s.mapEnabled && s.mapVisibility) {
           const offset = this.mapPosition || { x: 0, y: 0 }, stepX = cw, stepY = ch, ox = offset.x * scale, oy = offset.y * scale;
           for (let row = Math.floor(-oy / stepY) - 1; row < Math.ceil((h - oy) / stepY) + 1; row++) for (let col = Math.floor(-ox / stepX) - 1; col < Math.ceil((w - ox) / stepX) + 1; col++) {

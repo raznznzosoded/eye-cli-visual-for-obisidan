@@ -61,6 +61,17 @@ test('a failed save is handled and a later update can be persisted',async()=>{
 test('unload flushes latest pending settings',async()=>{
  const {plugin}=pluginHarness();const writes=[];plugin.saveData=async s=>writes.push(s);await plugin.onload();plugin.updateSettings({density:111});await plugin.onunload();assert.equal(writes.length,1);assert.equal(writes[0].density,111);
 });
+test('black background override persists across presets without losing chosen color',async()=>{
+ const e=environment();let saved;const d=new EyeDisplay(e.root,{background:'#123456'},s=>saved=s);
+ const check=d.controls.blackBackground;assert.ok(check);assert.ok(d.panel.children.some(n=>n.children.some(c=>c&&c.textContent==='Всегда чёрный фон'&&c.children.includes(check))));check.checked=true;check.onchange();assert.equal(saved.blackBackground,true);assert.equal(saved.background,'#123456');
+ d.controls.preset.value='crimson';d.controls.preset.onchange();assert.equal(saved.blackBackground,true);
+ const {plugin}=pluginHarness();let disk;plugin.saveData=async s=>disk=s;await plugin.onload();plugin.updateSettings(saved);await plugin.onunload();plugin.loadData=async()=>disk;await plugin.onload();assert.equal(plugin.settings.blackBackground,true);await plugin.onunload();d.destroy();
+});
+test('rain controls are labelled and persist independently',async()=>{
+ const e=environment();let saved;const d=new EyeDisplay(e.root,{},s=>saved=s);
+ for(const [key,label,value] of [['rainDensity','Плотность дождя',81],['rainVisibility','Видимость дождя',37]]){const input=d.controls[key];assert.ok(d.panel.children.some(n=>n.children.some(c=>c&&c.textContent===label&&c.children.includes(input))));input.value=String(value);input.oninput();assert.equal(saved[key],value)}
+ const {plugin}=pluginHarness();let disk;plugin.saveData=async s=>disk=s;await plugin.onload();plugin.updateSettings(saved);await plugin.onunload();plugin.loadData=async()=>disk;await plugin.onload();assert.equal(plugin.settings.rainDensity,81);assert.equal(plugin.settings.rainVisibility,37);await plugin.onunload();d.destroy();
+});
 test('new sliders update independently and survive persistence',async()=>{
  const e=environment();let saved;const d=new EyeDisplay(e.root,{},s=>saved=s);
  const labels=d.panel.children;const names=['Растяжение облаков','Видимость дальних облаков','Сила импульса','Локальное свечение','Глитч'];
