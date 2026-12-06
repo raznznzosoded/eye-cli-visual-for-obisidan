@@ -1,0 +1,54 @@
+const {presets,normalize,sample,hash,gazeTarget,blinkAt}=require('./eye');
+const glyphs='.:;irsXA253hMH#@';
+function rgb(hex){return [1,3,5].map(i=>parseInt(hex.slice(i,i+2),16))}
+function color(hex,light,alpha=1){const c=rgb(hex).map(v=>Math.round(v*Math.max(0,Math.min(1,light))));return `rgba(${c.join(',')},${alpha})`}
+class EyeDisplay {
+ constructor(root,settings,onChange){
+  this.root=root; this.settings=normalize(settings); this.onChange=onChange; this.pose={x:0,y:0,blink:0}; this.target={x:0,y:0}; this.last=0; this.nextLook=0; this.nextBlink=3; this.blinkStart=-1; this.visible=true; this.running=false; this.lastPointer=0;
+  this.doc=root.ownerDocument;this.win=this.doc.defaultView;
+  root.innerHTML=''; root.classList.add('ascii-eye-shell');
+  this.canvas=this.doc.createElement('canvas');this.canvas.className='ascii-eye-canvas';this.canvas.setAttribute('aria-label','Анимированный глаз из символов');root.appendChild(this.canvas);
+  this.button=this.doc.createElement('button');this.button.className='ascii-eye-toggle';this.button.textContent='+';this.button.setAttribute('aria-label','Открыть настройки');this.button.setAttribute('aria-expanded','false');root.appendChild(this.button);
+  this.panel=this.doc.createElement('div');this.panel.className='ascii-eye-panel';this.panel.hidden=true;root.appendChild(this.panel);
+  this.button.onclick=()=>{this.panel.hidden=!this.panel.hidden;this.button.textContent=this.panel.hidden?'+':'−';this.button.setAttribute('aria-expanded',String(!this.panel.hidden));this.button.setAttribute('aria-label',this.panel.hidden?'Открыть настройки':'Закрыть настройки')};
+  this.buildPanel();
+  this.pointer=e=>{if(this.settings.mode!=='pointer')return; const win=this.root.ownerDocument.defaultView; this.target=gazeTarget(e.clientX,e.clientY,win.innerWidth,win.innerHeight);this.lastPointer=this.win.performance.now()};
+  this.doc=root.ownerDocument;this.doc.addEventListener('pointermove',this.pointer,{passive:true});this.doc.addEventListener('pointerdown',this.pointer,{passive:true});
+  this.visibility=()=>this.updateRunning();this.doc.addEventListener('visibilitychange',this.visibility);
+  this.resize=new this.win.ResizeObserver(()=>{this.needsMeasure=true;if(this.running){this.measure();this.draw()}});this.resize.observe(root);
+  this.intersection=new this.win.IntersectionObserver(entries=>{this.visible=entries[0].isIntersecting;this.updateRunning()});this.intersection.observe(root);
+  this.measure();this.updateRunning();
+ }
+ buildPanel(){
+  this.panel.innerHTML=''; const select=(title,key,opts)=>{const label=this.doc.createElement('label');label.textContent=title;const el=this.doc.createElement('select');for(const [v,t] of opts){const o=this.doc.createElement('option');o.value=v;o.textContent=t;el.appendChild(o)}el.value=this.settings[key];el.onchange=()=>{if(key==='preset')this.settings=normalize({...this.settings,...presets[el.value],preset:el.value});else this.settings=normalize({...this.settings,[key]:el.value});this.changed();this.buildPanel()};label.appendChild(el);this.panel.appendChild(label)};
+  select('Пресет','preset',[['blue','Голубой'],['crimson','Красный'],['dusk','Спокойный']]);
+  select('Взгляд','mode',[['auto','Автономный'],['pointer','За указателем']]);
+  select('Скорость','speed',[['slow','Медленная'],['medium','Средняя']]);
+  for(const [key,title] of [['iris','Радужка'],['accent','Акцент'],['sclera','Белок'],['background','Фон']]){const label=this.doc.createElement('label');label.textContent=title;const input=this.doc.createElement('input');input.type='color';input.value=this.settings[key];input.oninput=()=>{this.settings[key]=input.value;this.changed()};label.appendChild(input);this.panel.appendChild(label)}
+  const density=this.doc.createElement('label');density.textContent='Плотность символов';const range=this.doc.createElement('input');range.type='range';range.min='70';range.max='160';range.value=this.settings.density;range.oninput=()=>{this.settings.density=+range.value;this.changed()};density.appendChild(range);this.panel.appendChild(density);
+  const blink=this.doc.createElement('label');blink.textContent='Моргание';const check=this.doc.createElement('input');check.type='checkbox';check.checked=this.settings.blink;check.onchange=()=>{this.settings.blink=check.checked;this.changed()};blink.appendChild(check);this.panel.appendChild(blink);
+  const note=this.doc.createElement('div');note.className='ascii-eye-note';note.textContent='Указатель отслеживается только внутри окна. На сенсорном экране доступно касание; автономный режим работает без указателя.';this.panel.appendChild(note);
+ }
+ changed(){this.settings=normalize(this.settings);this.onChange({...this.settings});if(this.running)this.draw()}
+ measure(){const rect=this.root.getBoundingClientRect();this.width=Math.max(1,rect.width);this.height=Math.max(1,rect.height);const dpr=Math.min(this.win.devicePixelRatio||1,2,Math.sqrt(4000000/(this.width*this.height)),16384/this.width,16384/this.height);this.canvas.width=Math.max(1,Math.round(this.width*dpr));this.canvas.height=Math.max(1,Math.round(this.height*dpr));this.ctx=this.canvas.getContext('2d');this.ctx.setTransform(this.canvas.width/this.width,0,0,this.canvas.height/this.height,0,0);this.needsMeasure=false}
+ updateRunning(){const should=this.visible&&!this.doc.hidden&&this.root.isConnected;if(should&&!this.running){this.running=true;this.last=null;this.lastFrame=null;if(this.needsMeasure)this.measure();this.raf=this.win.requestAnimationFrame(t=>this.tick(t))}else if(!should&&this.running){this.running=false;this.win.cancelAnimationFrame(this.raf)}}
+ tick(ms){if(!this.running)return;if(this.lastFrame!==null&&ms-this.lastFrame<1000/30){this.raf=this.win.requestAnimationFrame(t=>this.tick(t));return}this.lastFrame=ms;const dt=this.last!==null?Math.min((ms-this.last)/1000,.08):0;this.last=ms;this.time=(this.time||0)+dt;const t=this.time;
+  if(this.settings.mode==='auto'&&t>=this.nextLook){this.target={x:Math.random()*1.7-.85,y:Math.random()*1.5-.75};this.nextLook=t+(this.settings.speed==='slow'?2.8:1.3)+Math.random()*2.5}
+  const ease=1-Math.exp(-dt*(this.settings.speed==='slow'?1.5:2.8));this.pose.x+=(this.target.x-this.pose.x)*ease;this.pose.y+=(this.target.y-this.pose.y)*ease;
+  if(this.settings.blink&&t>=this.nextBlink){this.blinkStart=t;this.nextBlink=t+3+Math.random()*5}this.pose.blink=this.settings.blink?blinkAt(t-this.blinkStart):0;
+  this.draw();this.raf=this.win.requestAnimationFrame(t=>this.tick(t));
+ }
+ draw(){if(!this.running||!this.ctx)return;const ctx=this.ctx,w=this.width,h=this.height,s=this.settings;ctx.fillStyle=s.background;ctx.fillRect(0,0,w,h);
+  const cols=s.density, cw=w/cols, font=Math.max(4,cw*1.72), rows=Math.min(Math.ceil(h/(font*.98)),Math.floor(24000/cols)), ch=h/rows;ctx.font=`bold ${font}px monospace`;ctx.textBaseline='middle';
+  // Fit the almond in both wide panes and tall mobile panes.
+  const scale=Math.min(w*.49,h*.88);const t=this.time||0;
+  for(let row=0;row<rows;row++){const py=(row+.5)*ch;for(let col=0;col<cols;col++){const px=(col+.5)*cw,x=(px-w/2)/scale,y=(py-h/2)/scale;const n=hash(col,row), a=sample(x,y,this.pose,s);let shade,light,char;
+   if(a.region==='outside') {const cloud=Math.sin(x*8+y*11+t*.15)+Math.sin(x*17-y*8)+Math.sin(y*27+x*4);const spark=n>.965||cloud>1.8&&n>.55;if(!spark)continue;shade=n>.86?s.accent:s.iris;light=.15+Math.max(0,cloud)*.12+n*.14;char=glyphs[Math.floor(n*glyphs.length)];}
+   else if(a.region==='pupil'){if(a.light<.09)continue;shade=s.sclera;light=a.light;char='@'}
+   else {shade=a.region==='sclera'?s.sclera:(a.accent?s.accent:s.iris);light=(.48+.52*a.light)*(.82+n*.18);char=glyphs[Math.min(glyphs.length-1,Math.floor((.36+a.light*.55+n*.08)*(glyphs.length-1)))];}
+   ctx.fillStyle=color(shade,light);ctx.fillText(char,px,py);
+  }}
+ }
+ destroy(){this.running=false;this.win.cancelAnimationFrame(this.raf);this.resize.disconnect();this.intersection.disconnect();this.doc.removeEventListener('visibilitychange',this.visibility);this.doc.removeEventListener('pointermove',this.pointer);this.doc.removeEventListener('pointerdown',this.pointer);this.root.innerHTML=''}
+}
+module.exports={EyeDisplay};

@@ -1,0 +1,58 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const Module=require('node:module');
+const {EyeDisplay}=require('../src/view');
+
+function environment(width=300,height=600){
+ const frames=new Map();let id=0, draws=0;
+ const ctx={setTransform(){},fillRect(){draws++},fillText(){}};
+ const win={devicePixelRatio:1.5,innerWidth:1000,innerHeight:800,performance:{now:()=>0},requestAnimationFrame(fn){frames.set(++id,fn);return id},cancelAnimationFrame(n){frames.delete(n)}};
+ class Observer{constructor(cb){this.cb=cb} observe(){} disconnect(){} }
+ win.ResizeObserver=win.IntersectionObserver=Observer;
+ const doc={defaultView:win,hidden:false,addEventListener(){},removeEventListener(){},createElement(tag){return element(tag)}};
+ function element(tag){return {tag,ownerDocument:doc,isConnected:true,children:[],classList:{add(){}},setAttribute(){},appendChild(c){this.children.push(c)},getBoundingClientRect(){return {width,height}},getContext(){return ctx},set innerHTML(v){if(v==='')this.children=[]}}}
+ global.document=doc;global.window=win;global.ResizeObserver=Observer;global.IntersectionObserver=Observer;global.requestAnimationFrame=win.requestAnimationFrame;global.cancelAnimationFrame=win.cancelAnimationFrame;
+ const root=element('root');
+ return {root,doc,win,frames,get draws(){return draws},frame(t){const [key,fn]=frames.entries().next().value;frames.delete(key);fn(t)}};
+}
+
+test('animation uses the owning window and caps rendering frequency',()=>{
+ const e=environment();const d=new EyeDisplay(e.root,{},()=>{});let draws=0;d.draw=()=>draws++;
+ global.requestAnimationFrame=()=>{throw Error('wrong window')};
+ for(let t=0;t<=100;t+=10)e.frame(t);
+ assert.ok(draws<=4,`drew ${draws} times in 100ms`);d.destroy();
+});
+test('canvas uses owner window pixel ratio and resumes after being hidden',()=>{
+ const e=environment();global.window={devicePixelRatio:2};const d=new EyeDisplay(e.root,{},()=>{});assert.equal(d.canvas.width,450);d.intersection.cb([{isIntersecting:false}]);d.resize.cb();assert.equal(e.frames.size,0);d.intersection.cb([{isIntersecting:true}]);assert.equal(e.frames.size,1);e.frame(10);assert.ok(e.draws>0);d.destroy();
+});
+test('tall panes bound grid work',()=>{
+ const e=environment(100,100000);const d=new EyeDisplay(e.root,{density:160},()=>{});let calls=0;d.ctx.fillText=()=>calls++;d.draw();
+ assert.ok(calls<30000,`rendered ${calls} glyphs`);d.destroy();
+});
+test('hidden views do not draw from resize or settings',()=>{
+ const e=environment();const d=new EyeDisplay(e.root,{},()=>{});d.intersection.cb([{isIntersecting:false}]);const before=e.draws;d.resize.cb();d.changed();assert.equal(e.draws,before);d.destroy();
+});
+
+function pluginHarness(){
+ class Plugin{};class ItemView{constructor(leaf){this.contentEl=leaf.contentEl}}
+ const original=Module._load;Module._load=function(name,...args){if(name==='obsidian')return {Plugin,ItemView};return original.call(this,name,...args)};
+ let EyePlugin;try{delete require.cache[require.resolve('../src/main')];EyePlugin=require('../src/main')}finally{Module._load=original}
+ const plugin=new EyePlugin();let factory;
+ plugin.loadData=async()=>({});plugin.registerView=(name,fn)=>factory=fn;plugin.addRibbonIcon=()=>{};plugin.addCommand=()=>{};plugin.app={workspace:{getLeavesOfType:()=>[]}};
+ return {plugin,get factory(){return factory}};
+}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+test('settings writes coalesce while one save is in flight and retain latest',async()=>{
+ const {plugin}=pluginHarness();let release;const writes=[];plugin.saveData=s=>{writes.push(s);return writes.length===1?new Promise(r=>release=r):Promise.resolve()};await plugin.onload();
+ plugin.updateSettings({density:100});await sleep(300);for(let n=101;n<=120;n++)plugin.updateSettings({density:n});await sleep(300);assert.equal(writes.length,1);release();await sleep(350);assert.equal(writes.length,2);assert.equal(writes[1].density,120);await plugin.onunload();
+});
+test('a failed save is handled and a later update can be persisted',async()=>{
+ const {plugin}=pluginHarness();let writes=0;plugin.saveData=async()=>{if(++writes===1)throw Error('disk')};await plugin.onload();const old=console.error;console.error=()=>{};try{plugin.updateSettings({density:100});await sleep(350);plugin.updateSettings({density:110});await sleep(350);assert.equal(writes,2);await plugin.onunload()}finally{console.error=old}
+});
+test('unload flushes latest pending settings',async()=>{
+ const {plugin}=pluginHarness();const writes=[];plugin.saveData=async s=>writes.push(s);await plugin.onload();plugin.updateSettings({density:111});await plugin.onunload();assert.equal(writes.length,1);assert.equal(writes[0].density,111);
+});
+test('closing and reopening the same view removes its root',async()=>{
+ const e=environment();const harness=pluginHarness();const {plugin}=harness;plugin.saveData=async()=>{};await plugin.onload();const content=e.doc.createElement('div');content.createDiv=function(){const child=e.doc.createElement('div');child.remove=()=>{this.children=this.children.filter(x=>x!==child)};this.children.push(child);return child};
+ const view=harness.factory({contentEl:content});await view.onOpen();await view.onClose();await view.onOpen();assert.equal(content.children.length,1);await view.onClose();await plugin.onunload();
+});

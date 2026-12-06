@@ -1,0 +1,1 @@
+{"name":"obsidian-ascii-eye","version":"1.0.0","private":true,"scripts":{"test":"node --test test/*.test.js","build":"esbuild src/main.js --bundle --platform=node --format=cjs --external:obsidian --outfile=main.js"},"devDependencies":{"esbuild":"^0.25.0"}}
