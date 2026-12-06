@@ -20,7 +20,7 @@ test('impact controls blink bounce and vanishes when disabled',()=>{
 });
 test('glitch is deterministic, intermittent, local and zero disables it',()=>{
  let active=0,quiet=0;for(let frame=0;frame<100;frame++)for(let row=0;row<50;row++){assert.equal(glitchOffset(row,frame/10,0),0);const a=glitchOffset(row,frame/10,100);assert.equal(a,glitchOffset(row,frame/10,100));a?active++:quiet++;}assert.ok(active>0&&quiet>active*10);
- assert.equal(normalize({glitch:120}).glitch,100);assert.equal(normalize({glitch:-1}).glitch,0);
+ assert.equal(normalize({glitch:220}).glitch,200);assert.equal(normalize({glitch:-1}).glitch,0);
 });
 test('local glow selects sparse pairs independently and obeys intensity',()=>{
  assert.equal(localHighlight(12,9,0),0);let found=0;for(let y=0;y<100;y++)for(let x=0;x<100;x++)if(localHighlight(x,y,100))found++;assert.ok(found>10&&found<1000);

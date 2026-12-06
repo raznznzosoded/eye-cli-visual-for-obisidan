@@ -22,6 +22,9 @@ test('animation uses the owning window and caps rendering frequency',()=>{
  for(let t=0;t<=100;t+=10)e.frame(t);
  assert.ok(draws<=4,`drew ${draws} times in 100ms`);d.destroy();
 });
+test('rainbow uses uncapped visible elapsed time and pauses when hidden',()=>{
+ const e=environment();let now=0;e.win.performance.now=()=>now;const d=new EyeDisplay(e.root,{},()=>{});e.frame(0);d.triggerRainbow();now=4000;e.frame(now);assert.ok(d.rainbowStart!==null);assert.ok(d.rainbowTime>=4);d.intersection.cb([{isIntersecting:false}]);now=14000;d.intersection.cb([{isIntersecting:true}]);e.frame(now);assert.ok(d.rainbowTime<4.1);now=18001;e.frame(now);assert.equal(d.rainbowStart,null);d.destroy();
+});
 test('startup does not schedule an imaginary blink',()=>{
  const e=environment();const d=new EyeDisplay(e.root,{},()=>{});assert.equal(d.blinkStart,null);e.frame(0);e.frame(100);assert.equal(d.pose.blink,0);d.destroy();
 });
@@ -61,6 +64,13 @@ test('new sliders update independently and survive persistence',async()=>{
  const keys=['cloudStretch','farCloud','impact','localGlow','glitch'];
  for(let i=0;i<names.length;i++){const label=labels.find(x=>x.textContent===names[i]);assert.ok(label);const input=label.children[0];input.value=String(i*20);input.oninput();for(let j=0;j<=i;j++)assert.equal(saved[keys[j]],j*20)}
  const {plugin}=pluginHarness();let disk;plugin.saveData=async s=>disk=s;await plugin.onload();plugin.updateSettings(saved);await plugin.onunload();plugin.loadData=async()=>disk;await plugin.onload();for(let i=0;i<keys.length;i++)assert.equal(plugin.settings[keys[i]],i*20);await plugin.onunload();d.destroy();
+});
+test('new controls persist independently while rainbow never saves settings',()=>{
+ const e=environment();let saved=[],d=new EyeDisplay(e.root,{iris:'#123456'},s=>saved.push(s));
+ for(const [name,value,key] of [['Глитч','175','glitch'],['Цветной глитч','160','colorGlitch'],['Острота уголков','90','cornerSharpness']]){const input=d.panel.children.find(x=>x.textContent===name).children[0];input.value=value;input.oninput();assert.equal(saved.at(-1)[key],+value)}
+ const mood=d.panel.children.find(x=>x.textContent==='Настроение').children[0];mood.value='tense';mood.onchange();assert.equal(saved.at(-1).mood,'tense');assert.equal(saved.at(-1).glitch,175);assert.equal(saved.at(-1).colorGlitch,160);
+ const count=saved.length;d.panel.children.find(x=>x.textContent==='Радуга глаза').onclick();assert.equal(saved.length,count);assert.equal(d.settings.iris,'#123456');
+ d.intersection.cb([{isIntersecting:false}]);assert.equal(e.frames.size,0);d.destroy();assert.equal(e.frames.size,0);
 });
 test('closing and reopening the same view removes its root',async()=>{
  const e=environment();const harness=pluginHarness();const {plugin}=harness;plugin.saveData=async()=>{};await plugin.onload();const content=e.doc.createElement('div');content.createDiv=function(){const child=e.doc.createElement('div');child.remove=()=>{this.children=this.children.filter(x=>x!==child)};this.children.push(child);return child};

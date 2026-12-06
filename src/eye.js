@@ -10,7 +10,7 @@ const presets = {
  rose:{iris:'#f481a2',accent:'#a95582',sclera:'#ffe2ec',background:'#180912'},
  frost:{iris:'#9bc9ef',accent:'#718bd7',sclera:'#f1f8ff',background:'#08101b'}
 };
-const defaults={preset:'blue',...presets.blue,mode:'auto',speed:'slow',density:150,fieldDensity:58,fiberDensity:70,glow:35,cloudStretch:0,farCloud:100,impact:100,localGlow:0,glitch:0,blink:true};
+const defaults={preset:'blue',...presets.blue,mode:'auto',speed:'slow',density:150,fieldDensity:58,fiberDensity:70,glow:35,cloudStretch:0,farCloud:100,impact:100,localGlow:0,glitch:0,colorGlitch:0,cornerSharpness:50,mood:'calm',blink:true};
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 function normalize(raw={}) {
  if (!raw || typeof raw!=='object') raw={};
@@ -20,7 +20,9 @@ function normalize(raw={}) {
  if(['auto','pointer'].includes(raw.mode)) result.mode=raw.mode;
  if(['slow','medium'].includes(raw.speed)) result.speed=raw.speed;
  if(typeof raw.density==='number' && Number.isFinite(raw.density)) result.density=clamp(Math.round(raw.density),70,160);
- for(const k of ['fieldDensity','fiberDensity','glow','cloudStretch','farCloud','impact','localGlow','glitch']) if(typeof raw[k]==='number'&&Number.isFinite(raw[k])) result[k]=clamp(Math.round(raw[k]),0,100);
+ for(const k of ['fieldDensity','fiberDensity','glow','cloudStretch','farCloud','impact','localGlow','cornerSharpness']) if(typeof raw[k]==='number'&&Number.isFinite(raw[k])) result[k]=clamp(Math.round(raw[k]),0,100);
+ for(const k of ['glitch','colorGlitch']) if(typeof raw[k]==='number'&&Number.isFinite(raw[k])) result[k]=clamp(Math.round(raw[k]),0,200);
+ if(['calm','tense'].includes(raw.mood)) result.mood=raw.mood;
  if(typeof raw.blink==='boolean') result.blink=raw.blink;
  return result;
 }
@@ -31,11 +33,13 @@ function cloudCoordinates(x,y,stretch){return {x:x/(1+stretch/100*2),y}}
 function farVisibility(x,y,amount){const r=Math.hypot(x,y),d=Math.max(0,r-1);return Math.exp(-d*d*(1-amount/100)*.65)}
 function impactWave(age,amount){return age>=0&&age<1.6?amount/100*Math.exp(-age*2)*Math.sin(age*10):0}
 function localHighlight(col,row,amount){return hash(Math.floor(col/2)+197,row+31)>.985?amount/100:0}
-function glitchOffset(row,t,amount){if(!amount)return 0;const epoch=Math.floor(t*8);if(hash(epoch,13)<.78)return 0;const band=Math.floor(row/2);return hash(band,epoch+73)>.95?(hash(band+4,epoch)-.5)*amount/100:0}
+function glitchOffset(row,t,amount,colored=false){if(!amount)return 0;const epoch=Math.floor(t*8);if(hash(epoch,13)<(colored?.58:.78))return 0;const band=Math.floor(row/2);return hash(band,epoch+73)>(colored?.88:.95)?(hash(band+4,epoch)-.5)*amount/100:0}
+function rainbowEnvelope(progress){return progress>0&&progress<1?4*progress*(1-progress):0}
 function sample(x,y,pose,s){
  // The almond is broad and asymmetrical; coordinates use the half-width as unit.
- const arch=Math.sqrt(Math.max(0,1-(x/0.96)**2));
- const center=-0.025+0.08*x+.025*Math.sin(x*4); const upper=center-(.39+.045*x)*arch*(1-pose.blink); const lower=center+(.33-.025*x)*arch*(1-pose.blink);
+ const arch=Math.max(0,1-(x/0.96)**2)**(.25+(s.cornerSharpness??50)*.005);
+ const aperture=(1-pose.blink)*(s.mood==='tense'?.78:1);
+ const center=-0.025+0.08*x+.025*Math.sin(x*4); const upper=center-(.39+.045*x)*arch*aperture; const lower=center+(.33-.025*x)*arch*aperture;
  if(Math.abs(x)>=.96 || y<upper || y>lower) {
   const distance=y<upper?upper-y:y-lower;
   if(Math.abs(x)<.94 && distance<.065 && distance>.008) return {region:'lid',light:clamp((1-distance/.065)*arch,0,1)};
@@ -61,4 +65,4 @@ function sample(x,y,pose,s){
 function fieldPoint(x,y,wave,t){if(!wave)return {x,y};const r=Math.hypot(x,y)+.01;const d=clamp(wave,-1,1)*.075*Math.sin(r*8-t*5)*Math.exp(-r*.7);return {x:x+x/r*d,y:y+y/r*d};}
 // Select sparse marks by tone and directional strokes by structure.
 function chooseGlyph(tone,angle,noise){if(tone<.16)return '.';if(tone<.28)return Math.abs(Math.cos(angle))>.55?'-':'_';if(tone<.4)return noise>.5?':':'.';if(tone<.52)return noise>.55?'+':':';if(tone<.68)return noise>.55?'x':'+';if(tone<.82)return noise>.55?'X':'x';return noise>.7?'*':noise>.35?'#':'%';}
-module.exports={presets,defaults,normalize,gazeTarget,blinkAt,sample,hash,clamp,fieldPoint,chooseGlyph,cloudCoordinates,farVisibility,impactWave,localHighlight,glitchOffset};
+module.exports={presets,defaults,normalize,gazeTarget,blinkAt,sample,hash,clamp,fieldPoint,chooseGlyph,cloudCoordinates,farVisibility,impactWave,localHighlight,glitchOffset,rainbowEnvelope};

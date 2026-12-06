@@ -18,7 +18,7 @@ var require_eye = __commonJS({
       rose: { iris: "#f481a2", accent: "#a95582", sclera: "#ffe2ec", background: "#180912" },
       frost: { iris: "#9bc9ef", accent: "#718bd7", sclera: "#f1f8ff", background: "#08101b" }
     };
-    var defaults = { preset: "blue", ...presets.blue, mode: "auto", speed: "slow", density: 150, fieldDensity: 58, fiberDensity: 70, glow: 35, cloudStretch: 0, farCloud: 100, impact: 100, localGlow: 0, glitch: 0, blink: true };
+    var defaults = { preset: "blue", ...presets.blue, mode: "auto", speed: "slow", density: 150, fieldDensity: 58, fiberDensity: 70, glow: 35, cloudStretch: 0, farCloud: 100, impact: 100, localGlow: 0, glitch: 0, colorGlitch: 0, cornerSharpness: 50, mood: "calm", blink: true };
     var clamp = (n, a, b) => Math.max(a, Math.min(b, n));
     function normalize2(raw = {}) {
       if (!raw || typeof raw !== "object") raw = {};
@@ -28,7 +28,9 @@ var require_eye = __commonJS({
       if (["auto", "pointer"].includes(raw.mode)) result.mode = raw.mode;
       if (["slow", "medium"].includes(raw.speed)) result.speed = raw.speed;
       if (typeof raw.density === "number" && Number.isFinite(raw.density)) result.density = clamp(Math.round(raw.density), 70, 160);
-      for (const k of ["fieldDensity", "fiberDensity", "glow", "cloudStretch", "farCloud", "impact", "localGlow", "glitch"]) if (typeof raw[k] === "number" && Number.isFinite(raw[k])) result[k] = clamp(Math.round(raw[k]), 0, 100);
+      for (const k of ["fieldDensity", "fiberDensity", "glow", "cloudStretch", "farCloud", "impact", "localGlow", "cornerSharpness"]) if (typeof raw[k] === "number" && Number.isFinite(raw[k])) result[k] = clamp(Math.round(raw[k]), 0, 100);
+      for (const k of ["glitch", "colorGlitch"]) if (typeof raw[k] === "number" && Number.isFinite(raw[k])) result[k] = clamp(Math.round(raw[k]), 0, 200);
+      if (["calm", "tense"].includes(raw.mood)) result.mood = raw.mood;
       if (typeof raw.blink === "boolean") result.blink = raw.blink;
       return result;
     }
@@ -56,18 +58,22 @@ var require_eye = __commonJS({
     function localHighlight(col, row, amount) {
       return hash(Math.floor(col / 2) + 197, row + 31) > 0.985 ? amount / 100 : 0;
     }
-    function glitchOffset(row, t, amount) {
+    function glitchOffset(row, t, amount, colored = false) {
       if (!amount) return 0;
       const epoch = Math.floor(t * 8);
-      if (hash(epoch, 13) < 0.78) return 0;
+      if (hash(epoch, 13) < (colored ? 0.58 : 0.78)) return 0;
       const band = Math.floor(row / 2);
-      return hash(band, epoch + 73) > 0.95 ? (hash(band + 4, epoch) - 0.5) * amount / 100 : 0;
+      return hash(band, epoch + 73) > (colored ? 0.88 : 0.95) ? (hash(band + 4, epoch) - 0.5) * amount / 100 : 0;
+    }
+    function rainbowEnvelope(progress) {
+      return progress > 0 && progress < 1 ? 4 * progress * (1 - progress) : 0;
     }
     function sample(x, y, pose, s) {
-      const arch = Math.sqrt(Math.max(0, 1 - (x / 0.96) ** 2));
+      const arch = Math.max(0, 1 - (x / 0.96) ** 2) ** (0.25 + (s.cornerSharpness ?? 50) * 5e-3);
+      const aperture = (1 - pose.blink) * (s.mood === "tense" ? 0.78 : 1);
       const center = -0.025 + 0.08 * x + 0.025 * Math.sin(x * 4);
-      const upper = center - (0.39 + 0.045 * x) * arch * (1 - pose.blink);
-      const lower = center + (0.33 - 0.025 * x) * arch * (1 - pose.blink);
+      const upper = center - (0.39 + 0.045 * x) * arch * aperture;
+      const lower = center + (0.33 - 0.025 * x) * arch * aperture;
       if (Math.abs(x) >= 0.96 || y < upper || y > lower) {
         const distance = y < upper ? upper - y : y - lower;
         if (Math.abs(x) < 0.94 && distance < 0.065 && distance > 8e-3) return { region: "lid", light: clamp((1 - distance / 0.065) * arch, 0, 1) };
@@ -110,14 +116,14 @@ var require_eye = __commonJS({
       if (tone < 0.82) return noise > 0.55 ? "X" : "x";
       return noise > 0.7 ? "*" : noise > 0.35 ? "#" : "%";
     }
-    module2.exports = { presets, defaults, normalize: normalize2, gazeTarget, blinkAt, sample, hash, clamp, fieldPoint, chooseGlyph, cloudCoordinates, farVisibility, impactWave, localHighlight, glitchOffset };
+    module2.exports = { presets, defaults, normalize: normalize2, gazeTarget, blinkAt, sample, hash, clamp, fieldPoint, chooseGlyph, cloudCoordinates, farVisibility, impactWave, localHighlight, glitchOffset, rainbowEnvelope };
   }
 });
 
 // src/view.js
 var require_view = __commonJS({
   "src/view.js"(exports2, module2) {
-    var { presets, normalize: normalize2, sample, hash, gazeTarget, blinkAt, fieldPoint, chooseGlyph, cloudCoordinates, farVisibility, impactWave, localHighlight, glitchOffset } = require_eye();
+    var { presets, normalize: normalize2, sample, hash, gazeTarget, blinkAt, fieldPoint, chooseGlyph, cloudCoordinates, farVisibility, impactWave, localHighlight, glitchOffset, rainbowEnvelope } = require_eye();
     function rgb(hex) {
       return [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
     }
@@ -128,6 +134,12 @@ var require_view = __commonJS({
     function irisColor(base, highlight, light) {
       const a = rgb(base), b = rgb(highlight), mix = Math.max(0, light - 0.42) * 0.8;
       return `rgb(${a.map((v, i) => Math.round(v * (0.45 + light * 0.55) * (1 - mix) + b[i] * mix)).join(",")})`;
+    }
+    function rainbowColor(original, hue, amount, light) {
+      const parts = original.slice(original.indexOf("(") + 1, -1).split(","), base = parts.slice(0, 3).map(Number), h = (hue % 1 + 1) % 1 * 6;
+      const c = [0, 4, 2].map((n) => Math.max(0, Math.min(1, Math.abs((h + n) % 6 - 3) - 1)));
+      const channels = base.map((v, i) => Math.round(v * (1 - amount) + c[i] * 255 * (0.55 + 0.45 * light) * amount));
+      return parts.length === 4 ? `rgba(${channels.join(",")},${parts[3]})` : `rgb(${channels.join(",")})`;
     }
     var EyeDisplay2 = class {
       constructor(root, settings, onChange) {
@@ -220,6 +232,7 @@ var require_view = __commonJS({
         select("\u041F\u0440\u0435\u0441\u0435\u0442", "preset", [["blue", "\u0413\u043E\u043B\u0443\u0431\u043E\u0439"], ["crimson", "\u041A\u0440\u0430\u0441\u043D\u044B\u0439"], ["dusk", "\u0421\u043F\u043E\u043A\u043E\u0439\u043D\u044B\u0439"], ["aurora", "\u0410\u0432\u0440\u043E\u0440\u0430"], ["ember", "\u0423\u0433\u043B\u0438"], ["violet", "\u0410\u043C\u0435\u0442\u0438\u0441\u0442"], ["ocean", "\u041E\u043A\u0435\u0430\u043D"], ["gold", "\u0417\u043E\u043B\u043E\u0442\u043E"], ["rose", "\u0420\u043E\u0437\u0430"], ["frost", "\u0418\u043D\u0435\u0439"]]);
         select("\u0412\u0437\u0433\u043B\u044F\u0434", "mode", [["auto", "\u0410\u0432\u0442\u043E\u043D\u043E\u043C\u043D\u044B\u0439"], ["pointer", "\u0417\u0430 \u0443\u043A\u0430\u0437\u0430\u0442\u0435\u043B\u0435\u043C"]]);
         select("\u0421\u043A\u043E\u0440\u043E\u0441\u0442\u044C", "speed", [["slow", "\u041C\u0435\u0434\u043B\u0435\u043D\u043D\u0430\u044F"], ["medium", "\u0421\u0440\u0435\u0434\u043D\u044F\u044F"]]);
+        select("\u041D\u0430\u0441\u0442\u0440\u043E\u0435\u043D\u0438\u0435", "mood", [["calm", "\u0421\u043F\u043E\u043A\u043E\u0439\u043D\u043E\u0435"], ["tense", "\u041D\u0430\u043F\u0440\u044F\u0436\u0451\u043D\u043D\u043E\u0435"]]);
         for (const [key, title] of [["iris", "\u0420\u0430\u0434\u0443\u0436\u043A\u0430"], ["accent", "\u0410\u043A\u0446\u0435\u043D\u0442"], ["sclera", "\u0411\u0435\u043B\u043E\u043A"], ["background", "\u0424\u043E\u043D"]]) {
           const label = this.doc.createElement("label");
           label.textContent = title;
@@ -246,13 +259,13 @@ var require_view = __commonJS({
         };
         density.appendChild(range);
         this.panel.appendChild(density);
-        for (const [key, title] of [["fieldDensity", "\u041F\u043B\u043E\u0442\u043D\u043E\u0441\u0442\u044C \u043E\u043A\u0440\u0443\u0436\u0435\u043D\u0438\u044F"], ["fiberDensity", "\u041F\u043B\u043E\u0442\u043D\u043E\u0441\u0442\u044C \u0432\u043E\u043B\u043E\u043A\u043E\u043D"], ["glow", "\u0421\u0432\u0435\u0447\u0435\u043D\u0438\u0435"], ["cloudStretch", "\u0420\u0430\u0441\u0442\u044F\u0436\u0435\u043D\u0438\u0435 \u043E\u0431\u043B\u0430\u043A\u043E\u0432"], ["farCloud", "\u0412\u0438\u0434\u0438\u043C\u043E\u0441\u0442\u044C \u0434\u0430\u043B\u044C\u043D\u0438\u0445 \u043E\u0431\u043B\u0430\u043A\u043E\u0432"], ["impact", "\u0421\u0438\u043B\u0430 \u0438\u043C\u043F\u0443\u043B\u044C\u0441\u0430"], ["localGlow", "\u041B\u043E\u043A\u0430\u043B\u044C\u043D\u043E\u0435 \u0441\u0432\u0435\u0447\u0435\u043D\u0438\u0435"], ["glitch", "\u0413\u043B\u0438\u0442\u0447"]]) {
+        for (const [key, title] of [["fieldDensity", "\u041F\u043B\u043E\u0442\u043D\u043E\u0441\u0442\u044C \u043E\u043A\u0440\u0443\u0436\u0435\u043D\u0438\u044F"], ["fiberDensity", "\u041F\u043B\u043E\u0442\u043D\u043E\u0441\u0442\u044C \u0432\u043E\u043B\u043E\u043A\u043E\u043D"], ["glow", "\u0421\u0432\u0435\u0447\u0435\u043D\u0438\u0435"], ["cloudStretch", "\u0420\u0430\u0441\u0442\u044F\u0436\u0435\u043D\u0438\u0435 \u043E\u0431\u043B\u0430\u043A\u043E\u0432"], ["farCloud", "\u0412\u0438\u0434\u0438\u043C\u043E\u0441\u0442\u044C \u0434\u0430\u043B\u044C\u043D\u0438\u0445 \u043E\u0431\u043B\u0430\u043A\u043E\u0432"], ["impact", "\u0421\u0438\u043B\u0430 \u0438\u043C\u043F\u0443\u043B\u044C\u0441\u0430"], ["localGlow", "\u041B\u043E\u043A\u0430\u043B\u044C\u043D\u043E\u0435 \u0441\u0432\u0435\u0447\u0435\u043D\u0438\u0435"], ["glitch", "\u0413\u043B\u0438\u0442\u0447"], ["colorGlitch", "\u0426\u0432\u0435\u0442\u043D\u043E\u0439 \u0433\u043B\u0438\u0442\u0447"], ["cornerSharpness", "\u041E\u0441\u0442\u0440\u043E\u0442\u0430 \u0443\u0433\u043E\u043B\u043A\u043E\u0432"]]) {
           const label = this.doc.createElement("label");
           label.textContent = title;
           const input = this.doc.createElement("input");
           input.type = "range";
           input.min = "0";
-          input.max = "100";
+          input.max = key === "glitch" || key === "colorGlitch" ? "200" : "100";
           input.value = this.settings[key];
           input.oninput = () => {
             this.settings[key] = +input.value;
@@ -272,6 +285,11 @@ var require_view = __commonJS({
         };
         blink.appendChild(check);
         this.panel.appendChild(blink);
+        const rainbow = this.doc.createElement("button");
+        rainbow.textContent = "\u0420\u0430\u0434\u0443\u0433\u0430 \u0433\u043B\u0430\u0437\u0430";
+        rainbow.type = "button";
+        rainbow.onclick = () => this.triggerRainbow();
+        this.panel.appendChild(rainbow);
         const note = this.doc.createElement("div");
         note.className = "ascii-eye-note";
         note.textContent = "\u0423\u043A\u0430\u0437\u0430\u0442\u0435\u043B\u044C \u043E\u0442\u0441\u043B\u0435\u0436\u0438\u0432\u0430\u0435\u0442\u0441\u044F \u0442\u043E\u043B\u044C\u043A\u043E \u0432\u043D\u0443\u0442\u0440\u0438 \u043E\u043A\u043D\u0430. \u041D\u0430 \u0441\u0435\u043D\u0441\u043E\u0440\u043D\u043E\u043C \u044D\u043A\u0440\u0430\u043D\u0435 \u0434\u043E\u0441\u0442\u0443\u043F\u043D\u043E \u043A\u0430\u0441\u0430\u043D\u0438\u0435; \u0430\u0432\u0442\u043E\u043D\u043E\u043C\u043D\u044B\u0439 \u0440\u0435\u0436\u0438\u043C \u0440\u0430\u0431\u043E\u0442\u0430\u0435\u0442 \u0431\u0435\u0437 \u0443\u043A\u0430\u0437\u0430\u0442\u0435\u043B\u044F.";
@@ -281,6 +299,11 @@ var require_view = __commonJS({
         this.settings = normalize2(this.settings);
         this.onChange({ ...this.settings });
         if (this.running) this.draw();
+      }
+      triggerRainbow() {
+        this.rainbowTime = this.time || 0;
+        this.rainbowStart = this.rainbowTime;
+        this.rainbowLast = this.running && this.win ? this.win.performance.now() : null;
       }
       measure() {
         const rect = this.root.getBoundingClientRect();
@@ -299,9 +322,12 @@ var require_view = __commonJS({
           this.running = true;
           this.last = null;
           this.lastFrame = null;
+          if (this.rainbowStart != null) this.rainbowLast = this.win.performance.now();
           if (this.needsMeasure) this.measure();
           this.raf = this.win.requestAnimationFrame((t) => this.tick(t));
         } else if (!should && this.running) {
+          if (this.rainbowStart != null && this.rainbowLast != null) this.rainbowTime += Math.max(0, (this.win.performance.now() - this.rainbowLast) / 1e3);
+          this.rainbowLast = null;
           this.running = false;
           this.win.cancelAnimationFrame(this.raf);
         }
@@ -329,6 +355,10 @@ var require_view = __commonJS({
           this.nextBlink = t + 3 + Math.random() * 5;
         }
         this.pose.blink = this.settings.blink && this.blinkStart !== null ? blinkAt(t - this.blinkStart) : 0;
+        if (this.rainbowStart != null) {
+          if (this.rainbowLast != null) this.rainbowTime += Math.max(0, (ms - this.rainbowLast) / 1e3);
+          this.rainbowLast = ms;
+        }
         this.draw();
         this.raf = this.win.requestAnimationFrame((t2) => this.tick(t2));
       }
@@ -341,7 +371,10 @@ var require_view = __commonJS({
         ctx.font = `bold ${font}px monospace`;
         ctx.textBaseline = "middle";
         const scale = Math.min(w * 0.49, h * 0.88), t = this.time || 0, age = t - this.blinkStart;
-        const wave = s.blink && this.blinkStart !== null ? impactWave(age, s.impact) : 0;
+        const progress = this.rainbowStart == null ? 0 : ((this.rainbowTime ?? t) - this.rainbowStart) / 8;
+        const wave = s.blink && this.blinkStart !== null ? impactWave(age, s.impact) : 0, rainbow = rainbowEnvelope(progress);
+        const rainbowPhase = 4 * (3 * progress * progress - 2 * progress * progress * progress);
+        if (this.rainbowStart != null && progress >= 1) this.rainbowStart = null;
         if (s.glow) {
           const g = ctx.createRadialGradient(w * 0.49, h * 0.47, 0, w * 0.49, h * 0.47, scale * 1.35);
           g.addColorStop(0, color(s.iris, 0.5, s.glow / 220));
@@ -352,7 +385,7 @@ var require_view = __commonJS({
         }
         for (let row = 0; row < rows; row++) {
           let previous = null;
-          const py = (row + 0.5) * ch, shift = glitchOffset(row, t, s.glitch), start = shift ? Math.floor(hash(Math.floor(row / 2), Math.floor(t * 8) + 9) * cols * 0.8) : 0;
+          const py = (row + 0.5) * ch, shift = glitchOffset(row, t, s.glitch), colorShift = glitchOffset(row + 113, t + 7.13, s.colorGlitch, true), start = shift ? Math.floor(hash(Math.floor(row / 2), Math.floor(t * 8) + 9) * cols * 0.8) : 0, colorStart = colorShift ? Math.floor(hash(Math.floor(row / 2) + 113, Math.floor(t * 8) + 19) * cols * 0.8) : 0;
           for (let col = 0; col < cols; col++) {
             const px = (col + 0.5) * cw, baseX = (px - w / 2) / scale, baseY = (py - h / 2) / scale;
             const p = fieldPoint(baseX, baseY, wave, t), x = p.x, y = p.y;
@@ -389,7 +422,11 @@ var require_view = __commonJS({
               const direction = Math.abs(Math.cos(angle)) > 0.8 ? "-" : Math.abs(Math.sin(angle)) > 0.8 ? "|" : Math.sin(angle) * Math.cos(angle) > 0 ? "\\" : "/";
               char = tone > 0.65 ? direction : chooseGlyph(tone, angle, 0.45);
             }
-            const drawX = px + (shift && col >= start && col < start + cols * 0.18 ? shift * scale * 0.12 : 0), glyphColor = a.region === "iris" ? irisColor(shade, s.sclera, light) : color(shade, light);
+            const colored = colorShift && col >= colorStart && col < colorStart + cols * 0.18;
+            const drawX = px + (shift && col >= start && col < start + cols * 0.18 ? shift * scale * 0.24 : 0) + (colored ? colorShift * scale * 0.24 : 0);
+            let glyphColor = a.region === "iris" ? irisColor(shade, s.sclera, light) : color(shade, light);
+            if (rainbow && a.region === "iris" && a.glint < 0.35) glyphColor = rainbowColor(glyphColor, Math.atan2(y - this.pose.y * 0.1 + 0.015, x - this.pose.x * 0.22 - 0.035) / (2 * Math.PI) + rainbowPhase, rainbow, light);
+            if (colored) glyphColor = rainbowColor(glyphColor, hash(row, Math.floor(t * 8)), s.colorGlitch / 200, 1);
             ctx.fillStyle = glyphColor;
             ctx.fillText(char, drawX, py);
             const highlight = s.localGlow && previous && previous.col === col - 1 && Math.abs(drawX - previous.x - cw) < 0.01 && previous.cloud === (a.region === "outside") ? localHighlight(col, row, s.localGlow) : 0;
@@ -428,7 +465,7 @@ var require_view = __commonJS({
         this.root.innerHTML = "";
       }
     };
-    module2.exports = { EyeDisplay: EyeDisplay2 };
+    module2.exports = { EyeDisplay: EyeDisplay2, rainbowColor };
   }
 });
 
